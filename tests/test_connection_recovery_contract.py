@@ -39,7 +39,6 @@ CASES = [
     ("simulation_report", {}),
     ("validate_code", {"code": "1 + 1"}),
     ("run_code", {"code": "1 + 1"}),
-    ("manage_component", {"action": "refresh"}),
 ]
 
 

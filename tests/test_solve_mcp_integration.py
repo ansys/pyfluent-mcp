@@ -43,7 +43,6 @@ class IntegrationBackend:
         self.field_scopes = []
         self.connect_kwargs = []
         self.invalidated = 0
-        self.lifecycle_actions = []
         self.run_code_snippets = []
 
     async def connect(self, **kwargs):
@@ -281,50 +280,6 @@ class IntegrationBackend:
         """
         return RunCodeResult(status="ok", stdout="valid", return_value={"code": code})
 
-    async def activate_component(self):
-        """Exercise the activate component test helper.
-
-        Returns
-        -------
-        None
-            The function completes through its side effects.
-        """
-        self.lifecycle_actions.append("activate")
-        return {"status": "ok", "action": "activate"}
-
-    async def deactivate_component(self):
-        """Exercise the deactivate component test helper.
-
-        Returns
-        -------
-        None
-            The function completes through its side effects.
-        """
-        self.lifecycle_actions.append("deactivate")
-        return {"status": "ok", "action": "deactivate"}
-
-    async def update_component(self):
-        """Update component.
-
-        Returns
-        -------
-        None
-            The function completes through its side effects.
-        """
-        self.lifecycle_actions.append("update")
-        return {"status": "ok", "action": "update"}
-
-    async def refresh_component(self):
-        """Exercise the refresh component test helper.
-
-        Returns
-        -------
-        None
-            The function completes through its side effects.
-        """
-        self.lifecycle_actions.append("refresh")
-        return {"status": "ok", "action": "refresh"}
-
     async def screenshot(self, *, view=None):
         """Capture a screenshot from the backend runtime.
 
@@ -533,7 +488,6 @@ def test_solve_mcp_runtime_covers_general_tool_surface(monkeypatch):
                 "run_code",
                 "validate_code",
                 "screenshot",
-                "manage_component",
                 "summarize_setup",
                 "simulation_report",
             ),
@@ -617,15 +571,6 @@ def test_solve_mcp_runtime_covers_general_tool_surface(monkeypatch):
             "data": "abc123",
             "view": "front",
         }
-        assert (
-            _structured(await server.call_tool("manage_fluent", {"action": "activate"}))["action"]
-            == "activate"
-        )
-        assert (
-            _structured(await server.call_tool("manage_fluent", {"action": "refresh"}))["action"]
-            == "refresh"
-        )
-        assert backend.lifecycle_actions == ["activate", "refresh"]
         assert _structured(await server.call_tool("summarize_setup", {})) == {
             "summary": "Summary text"
         }

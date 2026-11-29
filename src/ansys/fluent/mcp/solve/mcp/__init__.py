@@ -48,7 +48,6 @@ class SolveMCP(FluentLeafMCP):
 
     leaf_name = "solve"
     default_backend_kind = "pyfluent"
-    component_label = "fluent"
 
     #: Tools exposed when ``expose_tools`` is omitted.
     DEFAULT_TOOLS: tuple[str, ...] = (

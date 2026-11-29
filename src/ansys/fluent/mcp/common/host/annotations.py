@@ -19,8 +19,7 @@
 MCP hosts (VS Code Copilot, Claude Desktop, Cursor) read ``readOnlyHint``,
 ``destructiveHint`` and ``idempotentHint`` to decide which calls can run
 without confirmation and which ones must not be retried blindly. Each tool is
-classified by its worst-case action. Lifecycle tools named ``manage_<label>``
-can deactivate a component, so they are destructive. Unclassified tools get
+classified by its worst-case action. Unclassified tools get
 no annotations and the host falls back to the protocol default (not
 read-only, possibly destructive).
 """
@@ -100,8 +99,6 @@ def annotations_for(tool_name: str | None) -> dict[str, bool] | None:
     if not tool_name:
         return None
     profile = LEAF_TOOL_ANNOTATIONS.get(tool_name)
-    if profile is None and tool_name.startswith("manage_"):
-        profile = OVERWRITE
     return dict(profile) if profile is not None else None
 
 

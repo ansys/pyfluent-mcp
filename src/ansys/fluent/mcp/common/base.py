@@ -120,7 +120,6 @@ ALL_TOOLS = (
     "run_code",
     "validate_code",
     "screenshot",
-    "manage_component",
     "summarize_setup",
     "simulation_report",
 )
@@ -218,10 +217,6 @@ class FluentLeafMCP(PyAnsysBaseMCP):
     leaf_name: str = "fluent"
     default_backend_kind: Optional[str] = None
     cache_ttl_seconds: float = 30.0
-
-    #: Short label used to name the deprecated ``manage_<label>`` lifecycle tool.
-    #: Deprecated with ``manage_component``; it will be removed.
-    component_label: str = ""
 
     #: Apply the host contract (trace ids, timeout-safe long operations,
     #: error guidance) to every registered tool. Subclasses that apply their
@@ -476,8 +471,6 @@ class FluentLeafMCP(PyAnsysBaseMCP):
             self._tool_validate_code()
         if "screenshot" in self._exposed:
             self._tool_screenshot()
-        if "manage_component" in self._exposed:
-            self._tool_manage_component()
         if "summarize_setup" in self._exposed:
             self._tool_summarize_setup()
         if "simulation_report" in self._exposed:
@@ -498,7 +491,7 @@ class FluentLeafMCP(PyAnsysBaseMCP):
 
         Domain tools are intentionally outside the ``ALL_TOOLS`` /
         ``expose_tools`` filter machinery, which curates the general
-        leaf surface (screenshot, manage_component, ``run_code``,
+        leaf surface (screenshot, ``run_code``,
         ``validate_code``, …).
 
         Parameters
@@ -557,7 +550,7 @@ class FluentLeafMCP(PyAnsysBaseMCP):
         setting ``attach_if_running_is_passive = True``. Without that
         declaration no attach is attempted and the tool reports
         ``not_connected``, leaving the mutating step to an explicit
-        ``connect`` / ``manage_*`` call.
+        ``connect`` call.
 
         Parameters
         ----------
@@ -616,10 +609,6 @@ class FluentLeafMCP(PyAnsysBaseMCP):
         del tool_name
         return self.leaf_name or None
 
-    def _owning_product(self, tool_name: str) -> Optional[str]:
-        """Compatibility alias for :meth:`owning_product`."""
-        return self.owning_product(tool_name)
-
     def connect_recovery(self, product: Optional[str]) -> dict[str, Any]:
         """Return the reconnect instruction valid for THIS server's ``connect``.
 
@@ -653,34 +642,6 @@ class FluentLeafMCP(PyAnsysBaseMCP):
             "next_tool_choices": [{"backend_kind": k} for k in self._backends],
         }
 
-    def _connect_recovery(self, product: Optional[str]) -> dict[str, Any]:
-        """Compatibility alias for :meth:`connect_recovery`."""
-        return self.connect_recovery(product)
-
-    def _activate_recovery(self, product: Optional[str]) -> dict[str, Any]:
-        """Return the component-activation instruction valid for THIS server.
-
-        Deprecated: component lifecycle belongs to the embedding application,
-        which provides its own recovery through :meth:`extra_recovery`. This
-        method and the ``manage_component`` tool will be removed.
-
-        Parameters
-        ----------
-        product : Optional[str]
-            Product that owns the failing tool (unused by the base leaf).
-
-        Returns
-        -------
-        dict[str, Any]
-            ``activate_tool`` / ``activate_args``, or an empty dict when the
-            server exposes no lifecycle tool.
-        """
-        del product
-        if "manage_component" not in self._exposed:
-            return {}
-        label = self.component_label or self.leaf_name
-        return {"activate_tool": f"manage_{label}", "activate_args": {"action": "activate"}}
-
     def extra_recovery(self, product: Optional[str]) -> dict[str, Any]:
         """Return extra recovery fields for a ``not_connected`` result.
 
@@ -698,7 +659,8 @@ class FluentLeafMCP(PyAnsysBaseMCP):
         dict[str, Any]
             Extra keyword fields for the ``not_connected`` payload.
         """
-        return self._activate_recovery(product)
+        del product
+        return {}
 
     def _not_connected(self, tool_name: str, *, reason: Optional[str] = None) -> dict[str, Any]:
         """Build the ``not_connected`` result with recovery valid on this server.
@@ -715,12 +677,12 @@ class FluentLeafMCP(PyAnsysBaseMCP):
         dict[str, Any]
             Canonical ``not_connected`` payload.
         """
-        product = self._owning_product(tool_name)
+        product = self.owning_product(tool_name)
         return not_connected_payload(
             tool=tool_name,
             product=product,
             reason=reason,
-            **self._connect_recovery(product),
+            **self.connect_recovery(product),
             **self.extra_recovery(product),
         )
 
@@ -955,29 +917,6 @@ class FluentLeafMCP(PyAnsysBaseMCP):
                 "Use screenshot to capture the current model view as a PNG image for the user."
             ),
             "tools": ["screenshot"],
-        },
-        "error-handling": {
-            # Deprecated: this package ships no ``error_remediation`` tool.
-            "description": ("Tools for diagnosing and remediating product-specific errors."),
-            "skill": (
-                "Use error_remediation when a product workflow returns a "
-                "structured failure that needs a recovery recommendation."
-            ),
-            "tools": ["error_remediation"],
-        },
-        "component-lifecycle": {
-            # Deprecated with ``manage_component``.
-            "description": (
-                "Tools for activating, deactivating, updating, and "
-                "refreshing solver/component instances in managed backend."
-            ),
-            "skill": (
-                "Use manage_component with action='activate' to start "
-                "a solver component. Use action='deactivate' to cleanly "
-                "stop it. Use action='update' to apply pending config "
-                "changes. Use action='refresh' to force a state reload."
-            ),
-            "tools": ["manage_component"],
         },
         "reports": {
             "description": (
@@ -1735,62 +1674,6 @@ class FluentLeafMCP(PyAnsysBaseMCP):
             if not code or not code.strip():
                 raise InvalidArgumentsError("code must be a non-empty string")
             return await self.backend.validate_code(code)
-
-    # ---- component lifecycle -----------------------------------------
-
-    def _tool_manage_component(self) -> None:
-        """Register the ``manage_component`` MCP tool.
-
-        Deprecated: component lifecycle belongs to the embedding application.
-        This tool will be removed; this package's PyFluent backend never
-        supports it.
-
-        Returns
-        -------
-        None
-            The function completes through its side effects.
-        """
-        label = self.component_label or self.leaf_name
-
-        @self.tool(
-            name=f"manage_{label}",
-            description=(
-                f"Manage the {label} component lifecycle in managed backend. "
-                "Actions:\n"
-                f"  • activate — start or resume the {label} component.\n"
-                f"  • deactivate — cleanly stop {label} and free resources.\n"
-                f"  • update — apply pending configuration changes.\n"
-                f"  • refresh — force reload state from the server.\n"
-                "Returns a status dict."
-            ),
-        )
-        @typed_guard
-        async def manage_component(action: str) -> dict[str, Any]:
-            """Apply a component management action.
-
-            Parameters
-            ----------
-            action : str
-                Action name requested by the caller.
-
-            Returns
-            -------
-            dict[str, Any]
-                Mapping containing the operation result.
-            """
-            action = (action or "").strip().lower()
-            if action == "activate":
-                return await self.backend.activate_component()
-            elif action == "deactivate":
-                return await self.backend.deactivate_component()
-            elif action == "update":
-                return await self.backend.update_component()
-            elif action == "refresh":
-                return await self.backend.refresh_component()
-            else:
-                raise InvalidArgumentsError(
-                    f"invalid action {action!r}; use 'activate', 'deactivate', 'update', or 'refresh'"  # noqa: E501
-                )
 
     # ---- visuals ------------------------------------------------------
 
