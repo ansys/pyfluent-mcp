@@ -62,7 +62,7 @@ _SETTINGS: tuple[str, ...] = (
 
 # Public allow-list of recognized environment variables. A startup warning is emitted
 # for any ``FLUENT_MCP_*`` (or legacy ``FLUIDS_MCP_*``) environment variable on the
-# process that is NOT in this set so users catch typos like ``FLUENT_MCP_HTTP_TIMOUT``.
+# process that is NOT in this set so users catch misspelled variable names.
 _KNOWN_ENV_VARS: frozenset[str] = frozenset(
     prefix + setting for prefix in (ENV_PREFIX, LEGACY_ENV_PREFIX) for setting in _SETTINGS
 )
