@@ -17,10 +17,10 @@
 """Supported API for applications that embed or extend this package.
 
 Applications may build their own MCP servers, backends and tools on top of
-this package. They should import only the names listed here and override
-only the members listed in :data:`EXTENSION_MEMBERS`. Everything else,
-including any name that starts with an underscore, is internal and can
-change without notice.
+this package. They should import only the names listed here and call or
+override only the members listed in :data:`EXTENSION_MEMBERS`. Everything
+else, including any other name that starts with an underscore, is internal
+and can change without notice.
 
 Removing or renaming a listed name is a breaking change and needs a
 deprecation period. ``tests/test_extension_api.py`` checks that every
@@ -135,14 +135,25 @@ EXTENSION_API: dict[str, tuple[str, ...]] = {
     "ansys.fluent.mcp.solve.lib.schema_probe_tools": ("describe_path_impl",),
 }
 
-#: ``module:Class`` to the members extensions may call or override.
+#: ``module:Class`` to the members extensions may call or override. Server
+#: subclasses register their own tools and resources by overriding the
+#: underscore-prefixed ``_register_*`` methods listed here and calling ``super()``.
 EXTENSION_MEMBERS: dict[str, tuple[str, ...]] = {
     "ansys.fluent.mcp.common.base:FluentLeafMCP": (
+        "_not_connected",
+        "_register_domain_tools",
+        "_register_resources",
+        "_register_tools",
+        "_resolve_domain_backend",
+        "backend",
         "build_toolsets",
         "connect_recovery",
         "exposed_tools",
         "extra_recovery",
         "owning_product",
+        "register_run_code_observer",
+        "tool",
+        "tool_annotations_for",
         "toolset_catalogue",
     ),
     "ansys.fluent.mcp.solve.backends.pyfluent:PyFluentBackend": (
