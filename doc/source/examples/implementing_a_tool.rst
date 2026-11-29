@@ -8,8 +8,8 @@ Learn how to implement a custom MCP domain tool for PyFluent-MCP.
 Tool overview
 -------------
 
-A *domain tool* is a stateless backend or catalog operation with no dependency on an
-agent loop, journal, or recipe registry. Domain tool can perform the following tasks:
+A *domain tool* is a stateless backend or catalog operation over the connected session.
+Domain tool can perform the following tasks:
 
 - Take structured input parameters.
 - Perform an operation through the ``Backend`` interface.
@@ -84,7 +84,7 @@ will fail with an unreviewed package payload error.
 How registration works
 ----------------------
 
-:class:`~ansys.fluent.mcp.common.base.FluidsLeafMCP` synthesizes a wrapper whose
+:class:`~ansys.fluent.mcp.common.base.FluentLeafMCP` synthesizes a wrapper whose
 ``inspect.Signature`` mirrors the handler minus the leading ``backend`` parameter. FastMCP
 uses that wrapper to expose the tool to MCP clients with the correct input schema.
 

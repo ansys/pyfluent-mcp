@@ -69,7 +69,7 @@ def test_build_help_map_reads_and_uses_cache(monkeypatch, tmp_path):
     None
         The function completes through its side effects.
     """
-    monkeypatch.setenv("FLUIDS_MCP_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("FLUENT_MCP_CACHE_DIR", str(tmp_path / "cache"))
     settings_file = tmp_path / "settings_271.py"
     settings_file.write_text(
         'class pressure:\n    """Operating pressure."""\n    _python_name = "pressure"\n',
@@ -104,7 +104,7 @@ def test_build_help_map_handles_missing_and_bad_inputs(monkeypatch, tmp_path):
     None
         The function completes through its side effects.
     """
-    monkeypatch.setenv("FLUIDS_MCP_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("FLUENT_MCP_CACHE_DIR", str(tmp_path / "cache"))
 
     def missing_settings_file():
         raise FileNotFoundError("missing mandatory settings catalog")

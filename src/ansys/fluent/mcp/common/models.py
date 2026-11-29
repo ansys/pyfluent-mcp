@@ -14,7 +14,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Typed contracts shared by every Fluids MCP leaf.
+"""Typed contracts shared by every Fluent MCP leaf.
 
 These are the response shapes that MCP clients see. Keeping them small,
 JSON-friendly, and stable is what makes orchestration reliable.

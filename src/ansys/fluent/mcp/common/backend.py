@@ -17,9 +17,8 @@
 """Backend abstraction.
 
 Every leaf has one or more backends. A backend is the thing that actually
-talks to a Fluids product (Fluent solver, Fluent meshing, Discovery, Prime,
-or the managed backend service). Tools are MCP-client-facing; backends are
-implementation-facing.
+talks to a solver session (for example a PyFluent solver session).
+Tools are MCP-client-facing; backends are implementation-facing.
 
 A backend implements only the operations its product supports. Unsupported
 operations raise `BackendUnavailableError` so the typed-error guard converts them
@@ -479,6 +478,8 @@ class Backend(ABC):
     ) -> dict[str, list[str]]:
         """Return ``{cellzone -> [adjacent_face_zone_names]}``.
 
+        Deprecated: adjacency analysis will be removed from this interface.
+
         Implementations walk every BC family that exposes
         ``adjacent_cell_zone`` (wall, velocity_inlet, pressure_outlet,
         mass_flow_inlet, …) and invert the mapping. Coupled-wall
@@ -621,9 +622,9 @@ class Backend(ABC):
     ) -> dict[str, Any]:
         """Semantically validate a single write against LIVE state.
 
-        This is the JIT (just-in-time) semantic check the agent's
-        :class:`PlanValidator` calls immediately before each step
-        executes. It answers, for a specific ``(path, value)`` pair:
+        Deprecated: write previews are application policy and will be
+        removed from this interface. It answers, for a specific
+        ``(path, value)`` pair:
 
         * Does the path exist and is it active in the CURRENT
           solver mode?
@@ -682,9 +683,8 @@ class Backend(ABC):
         ``unknown`` — never as zero.
 
         The default raises :class:`BackendUnavailableError` so backends that
-        have no live solver (managed backend geometry / mesh / post leaves)
-        decline the probe; the smart-defaults wrapper catches this and
-        falls back to an all-``None`` payload. Solve backends override
+        have no live solver decline the probe; callers catch this and
+        fall back to an all-``None`` payload. Solve backends override
         this to query Fluent (e.g. via the Scheme variables
         ``tinfo/n-cells`` etc.).
 
@@ -757,7 +757,9 @@ class Backend(ABC):
         """
         raise BackendUnavailableError(f"{self.label} does not expose mesh check.")
 
-    # ---- component lifecycle -----------------------------------------
+    # ---- component lifecycle (deprecated) ------------------------------
+    # Component lifecycle belongs to the embedding application. These
+    # methods and the ``manage_component`` tool will be removed.
 
     async def activate_component(self) -> dict[str, Any]:
         """Start or resume the managed component.

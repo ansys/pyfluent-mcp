@@ -34,7 +34,7 @@ def test_trace_call_disabled_by_default(monkeypatch, caplog):
     None
         The function completes through its side effects.
     """
-    monkeypatch.delenv("FLUIDS_BACKEND_TRACE", raising=False)
+    monkeypatch.delenv("FLUENT_MCP_BACKEND_TRACE", raising=False)
     monkeypatch.setattr(backend_trace.logger, "disabled", False)
     caplog.set_level(logging.INFO, logger="ansys.fluent.mcp.backend_trace")
 
@@ -58,7 +58,7 @@ def test_trace_call_line_mode(monkeypatch, caplog):
     None
         The function completes through its side effects.
     """
-    monkeypatch.setenv("FLUIDS_BACKEND_TRACE", "1")
+    monkeypatch.setenv("FLUENT_MCP_BACKEND_TRACE", "1")
     monkeypatch.setattr(backend_trace.logger, "disabled", False)
     caplog.set_level(logging.INFO, logger="ansys.fluent.mcp.backend_trace")
 
@@ -83,7 +83,7 @@ def test_trace_call_stack_mode_includes_caller(monkeypatch, caplog):
     None
         The function completes through its side effects.
     """
-    monkeypatch.setenv("FLUIDS_BACKEND_TRACE", "stack")
+    monkeypatch.setenv("FLUENT_MCP_BACKEND_TRACE", "stack")
     monkeypatch.setattr(backend_trace.logger, "disabled", False)
     caplog.set_level(logging.INFO, logger="ansys.fluent.mcp.backend_trace")
 
@@ -105,7 +105,7 @@ def test_trace_call_swallows_logger_errors(monkeypatch):
     None
         The function completes through its side effects.
     """
-    monkeypatch.setenv("FLUIDS_BACKEND_TRACE", "on")
+    monkeypatch.setenv("FLUENT_MCP_BACKEND_TRACE", "on")
 
     def raise_from_info(*args, **kwargs):
         """Exercise the raise from info test helper.

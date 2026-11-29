@@ -85,8 +85,8 @@ def test_tls_verify_on_by_default(monkeypatch):
     from ansys.fluent.mcp.common.network import resolve_tls_verify
 
     for var in (
-        "FLUIDS_MCP_VERIFY_TLS",
-        "FLUIDS_MCP_CA_BUNDLE",
+        "FLUENT_MCP_VERIFY_TLS",
+        "FLUENT_MCP_CA_BUNDLE",
         "SSL_CERT_FILE",
         "REQUESTS_CA_BUNDLE",
     ):
@@ -109,8 +109,8 @@ def test_tls_ca_bundle_path(monkeypatch):
     """
     from ansys.fluent.mcp.common.network import resolve_tls_verify
 
-    monkeypatch.delenv("FLUIDS_MCP_VERIFY_TLS", raising=False)
-    monkeypatch.setenv("FLUIDS_MCP_CA_BUNDLE", "/etc/ssl/corp-ca.pem")
+    monkeypatch.delenv("FLUENT_MCP_VERIFY_TLS", raising=False)
+    monkeypatch.setenv("FLUENT_MCP_CA_BUNDLE", "/etc/ssl/corp-ca.pem")
     assert resolve_tls_verify() == "/etc/ssl/corp-ca.pem"
 
 
@@ -129,7 +129,7 @@ def test_tls_insecure_opt_out(monkeypatch):
     """
     from ansys.fluent.mcp.common.network import resolve_tls_verify
 
-    monkeypatch.setenv("FLUIDS_MCP_VERIFY_TLS", "false")
+    monkeypatch.setenv("FLUENT_MCP_VERIFY_TLS", "false")
     assert resolve_tls_verify() is False
 
 

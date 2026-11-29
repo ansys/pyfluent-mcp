@@ -25,7 +25,7 @@ from __future__ import annotations
 import json
 from typing import Any, Awaitable, Callable
 
-from ansys.fluent.mcp.common.errors import FluidsMCPError
+from ansys.fluent.mcp.common.errors import FluentMCPError
 from ansys.fluent.mcp.common.host.guidance import error_guidance
 
 _JSON = "application/json"
@@ -51,7 +51,7 @@ def _error(code: str, message: str) -> str:
 async def _read_connected(server: Any, read: Callable[[Any], Awaitable[Any]]) -> str:
     try:
         backend = server.backend
-    except FluidsMCPError:
+    except FluentMCPError:
         return _error("not_connected", "No active solve backend.")
     if not backend.is_connected():
         return _error("not_connected", "Fluent is not connected.")
@@ -63,7 +63,7 @@ async def _read_connected(server: Any, read: Callable[[Any], Awaitable[Any]]) ->
         RuntimeError,
         TimeoutError,
         ValueError,
-        FluidsMCPError,
+        FluentMCPError,
     ) as exc:
         return _error("upstream_error", f"{type(exc).__name__}: {exc}")
 
@@ -86,7 +86,7 @@ def register_solve_resources(server: Any) -> None:
     async def session_status_resource() -> str:
         try:
             backend = server.backend
-        except FluidsMCPError:
+        except FluentMCPError:
             return _dump({"connected": False, "backend_kind": None})
         return _dump(
             {

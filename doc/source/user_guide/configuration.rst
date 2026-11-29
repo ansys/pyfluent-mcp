@@ -1,9 +1,10 @@
 Configuration
 =============
 
-PyFluent-MCP is configured primarily through ``FLUIDS_MCP_*`` environment variables.
+PyFluent-MCP is configured primarily through ``FLUENT_MCP_*`` environment variables.
 You can set these in your shell, MCP client configuration, or a ``.env`` file loaded by
-your client.
+your client. The earlier ``FLUIDS_MCP_*`` spelling of each variable is still read, with a
+deprecation warning, when the ``FLUENT_MCP_*`` variable is not set.
 
 General settings
 ----------------
@@ -14,19 +15,19 @@ General settings
 
    * - Variable
      - Effect
-   * - ``FLUIDS_MCP_SETTINGS_JSON``
+   * - ``FLUENT_MCP_SETTINGS_JSON``
      - External JSON file for overriding the bundled settings schema
-   * - ``FLUIDS_MCP_LOG_LEVEL``
+   * - ``FLUENT_MCP_LOG_LEVEL``
      - Server log level (default ``INFO``)
-   * - ``FLUIDS_MCP_DISABLE_SESSION_LOGS``
+   * - ``FLUENT_MCP_DISABLE_SESSION_LOGS``
      - ``1`` turns off session logs
-   * - ``FLUIDS_MCP_STRICT_VALIDATION``
+   * - ``FLUENT_MCP_STRICT_VALIDATION``
      - ``1`` turns near-match settings-path warnings into errors
-   * - ``FLUIDS_MCP_MAX_STATE_BYTES``
+   * - ``FLUENT_MCP_MAX_STATE_BYTES``
      - Cap on the size of each state value returned by context tools (default ``5000``)
-   * - ``FLUIDS_MCP_BATCH_FAMILY_LIMIT``
+   * - ``FLUENT_MCP_BATCH_FAMILY_LIMIT``
      - Cap on named objects read per family in one batch (default ``5000``, ``0`` disables)
-   * - ``FLUIDS_MCP_HOST_CONTRACT``
+   * - ``FLUENT_MCP_HOST_CONTRACT``
      - ``0`` turns off the host contract: trace ids, timeout-safe long
        operations, and error guidance (default on)
 
@@ -76,11 +77,11 @@ HTTP operations.
 
    * - Variable
      - Purpose
-   * - ``FLUIDS_MCP_CA_BUNDLE``
+   * - ``FLUENT_MCP_CA_BUNDLE``
      - Path to a PEM CA bundle (also reads ``SSL_CERT_FILE`` / ``REQUESTS_CA_BUNDLE``)
-   * - ``FLUIDS_MCP_VERIFY_TLS``
+   * - ``FLUENT_MCP_VERIFY_TLS``
      - Turn TLS verification on or off (default on)
-   * - ``FLUIDS_MCP_HTTP_TIMEOUT``
+   * - ``FLUENT_MCP_HTTP_TIMEOUT``
      - Timeout for outbound HTTP operations
 
 Server command-line tool options
