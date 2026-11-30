@@ -170,6 +170,7 @@ EXTENSION_MEMBERS: dict[str, tuple[str, ...]] = {
         "session_kind",
         "settings_root",
         "solver_scratch_path",
+        "validate_write_target",
     ),
     "ansys.fluent.mcp.solve.backends.composite:SolveCompositeBackend": ("pyfluent_backend",),
     "ansys.fluent.mcp.solve:SolveMCP": ("DEFAULT_TOOLS",),

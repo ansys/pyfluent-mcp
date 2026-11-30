@@ -2066,6 +2066,217 @@ class PyFluentBackend(Backend):
         with _timings.time("backend", "probe_path"):
             return await self._read_locked(_do)
 
+    async def mesh_adjacency_probe(
+        self,
+        cellzones: list[str],
+        *,
+        bc_filter: tuple[str, ...] | None = None,
+    ) -> dict[str, list[str]]:
+        """Return ``{cellzone -> [adjacent_face_zone_names]}``.
+
+        Deprecated: adjacency analysis will be removed from this package.
+        Compose it from :meth:`settings_root`, :meth:`run_read` and
+        :func:`read_family_state` instead.
+
+        Read-only. Implementation walks every BC family that exposes
+        ``adjacent_cell_zone`` (wall, velocity_inlet, pressure_outlet,
+        mass_flow_inlet, …) and inverts the mapping. Coupled-wall
+        ``shadow_face_zone`` entries are added to BOTH sides so the
+        cellzone-↔-cellzone neighbour query (set-intersection on shared
+        face names) finds CHT solid-fluid pairs.
+
+        IMPORTANT — PyFluent Query objects: both ``adjacent_cell_zone``
+        and ``shadow_face_zone`` are PyFluent *Query* objects (not
+        Parameters). They are never included in ``get_state()`` output
+        and must be read by calling them: ``instance.adjacent_cell_zone()``.
+        The implementation enumerates instance names via a batched
+        ``get_state()`` (cheap), then calls the Query per-instance.
+
+        ``bc_filter`` (optional) restricts the walk to the listed BC
+        families (e.g. ``("wall",)`` to answer "walls adjacent to X";
+        ``("velocity_inlet","pressure_inlet")`` for inlets). Unknown
+        families are silently dropped. The coupled-wall shadow pass
+        runs only when ``"wall"`` is in scope (or the filter is None).
+
+        Limitation: interior face zones are NOT enumerated — they are
+        gated INACTIVE on ``boundary_conditions.interior[*]`` and the
+        ``mesh.adjacency`` Command's argument-binding side-channel is
+        broken on Fluent ≥ 27.1 (``cellzones.set_state`` raises
+        ``attr value not defined``). Callers that need interior-face
+        coverage must supplement with ``run_code``.
+
+        Parameters
+        ----------
+        cellzones : list[str]
+            Cell zone names used for the mesh adjacency query.
+        bc_filter : tuple[str, ...] | None
+            Boundary-condition filter used to limit the probe.
+
+        Returns
+        -------
+        dict[str, list[str]]
+            Mapping containing the operation result.
+        """
+        if not cellzones:
+            return {}
+
+        def _do() -> dict[str, list[str]]:
+            """Execute the nested helper for the enclosing operation.
+
+            Returns
+            -------
+            dict[str, list[str]]
+                Mapping containing the operation result.
+            """
+            root = self._settings_root()
+            try:
+                bc = resolve_path(root, "setup.boundary_conditions")
+            except (AttributeError, KeyError, TypeError) as exc:
+                raise BackendUnavailableError(
+                    f"boundary_conditions surface unavailable ({exc})."
+                ) from exc
+
+            # Restrict probing to a fixed allowlist of families that
+            # carry adjacent_cell_zone in current PyFluent builds.
+            # Verified live on 27.1.0; safe-no-op on older builds where
+            # the family or attribute is absent.
+            allowed_families = (
+                "wall",
+                "velocity_inlet",
+                "pressure_outlet",
+                "mass_flow_inlet",
+                "mass_flow_outlet",
+                "pressure_inlet",
+                "pressure_far_field",
+                "outflow",
+                "inlet_vent",
+                "outlet_vent",
+                "exhaust_fan",
+                "intake_fan",
+                "fan",
+                "porous_jump",
+                "radiator",
+                "symmetry",
+                "axis",
+                "periodic",
+            )
+            families: tuple[str, ...]
+            if bc_filter is None:
+                families = allowed_families
+            else:
+                # Caller-restricted: silently drop unknown family names
+                # (defensive against typos in tool args).
+                allow_set = set(allowed_families)
+                families = tuple(f for f in bc_filter if f in allow_set)
+            requested = {str(c) for c in cellzones}
+            cz_to_faces: dict[str, set[str]] = {c: set() for c in requested}
+
+            # Pass 1 — direct ACZ walk over BC families.
+            #
+            # Optimisation: instead of N RPC round-trips per family
+            # (one per instance just to read ``adjacent_cell_zone``),
+            # call ``family_node.get_state()`` ONCE — PyFluent returns
+            # ``{instance_name: {full_state_dict}, ...}`` for every
+            # member in a single round-trip. ``read_family_state``
+            # caps the batch at ``FLUENT_MCP_BATCH_FAMILY_LIMIT`` and
+            # falls back to per-instance reads on outlier families
+            # (32K+ members) so we never materialise a pathological
+            # dict in one shot.
+            for fam in families:
+                family_node = getattr(bc, fam, None)
+                if family_node is None:
+                    continue
+                # Quick member-count check: if the family has zero
+                # instances in this mesh, skip it entirely to avoid
+                # the Fluent server-side "object is not active" noise.
+                try:
+                    if hasattr(family_node, "get_object_names") and not list(
+                        family_node.get_object_names()
+                    ):
+                        continue
+                except Exception as exc:
+                    # get_object_names() itself threw "not active" —
+                    # this family is definitively absent from the mesh.
+                    logger.debug("get_object_names() failed for %s: %s", fam, exc, exc_info=True)
+                # Use _read_family_state to enumerate instance names in one
+                # round-trip. Note: adjacent_cell_zone is a PyFluent Query
+                # object — it is NOT included in get_state() output. We must
+                # call instance.adjacent_cell_zone() explicitly per instance.
+                fam_state = _read_family_state(family_node)
+                for face_name in fam_state:
+                    try:
+                        acz_node = getattr(family_node[face_name], "adjacent_cell_zone", None)
+                        acz = str(acz_node()) if acz_node is not None else None
+                    except Exception as exc:
+                        logger.debug(
+                            "adjacent_cell_zone() failed for %s.%s: %s",
+                            fam,
+                            face_name,
+                            exc,
+                            exc_info=True,
+                        )
+                        continue
+                    if not acz:
+                        continue
+                    if acz in cz_to_faces:
+                        cz_to_faces[acz].add(str(face_name))
+
+            # Pass 2 — coupled walls: also attribute the shadow face zone
+            # to whichever cellzone owns the shadow side. This is the key
+            # mechanism that turns the bipartite map into a CHT-pairing
+            # source via set-intersection in the consumer.
+            #
+            # Skipped if the caller's bc_filter excludes walls.
+            #
+            # We still batch-read the wall family state (one round-trip)
+            # to get thermal_condition cheaply — that IS in get_state().
+            # But shadow_face_zone and adjacent_cell_zone are Queries and
+            # must be called per-instance.
+            wall_in_scope = "wall" in families
+            wall_node = getattr(bc, "wall", None)
+            if wall_in_scope and wall_node is not None:
+                walls_state = _read_family_state(wall_node)
+                for wname, wstate in walls_state.items():
+                    if not isinstance(wstate, dict):
+                        continue
+                    # Only coupled walls have a meaningful shadow.
+                    thermal = wstate.get("thermal") or {}
+                    if not isinstance(thermal, dict):
+                        continue
+                    if thermal.get("thermal_condition") != "Coupled":
+                        continue
+                    # shadow_face_zone is a Query — call it.
+                    try:
+                        sfz_node = getattr(wall_node[wname], "shadow_face_zone", None)
+                        shadow = str(sfz_node()) if sfz_node is not None else None
+                    except Exception:
+                        shadow = None
+                    if not shadow:
+                        continue
+                    # Shadow wall's ACZ — also a Query.
+                    try:
+                        shadow_acz_node = getattr(wall_node[shadow], "adjacent_cell_zone", None)
+                        shadow_acz = str(shadow_acz_node()) if shadow_acz_node is not None else None
+                    except Exception:
+                        shadow_acz = None
+                    if shadow_acz and str(shadow_acz) in cz_to_faces:
+                        cz_to_faces[str(shadow_acz)].add(wname)
+                    # Symmetric: original wall's cellzone also "sees" shadow.
+                    try:
+                        my_acz_node = getattr(wall_node[wname], "adjacent_cell_zone", None)
+                        my_acz = str(my_acz_node()) if my_acz_node is not None else None
+                    except Exception:
+                        my_acz = None
+                    if my_acz and str(my_acz) in cz_to_faces:
+                        cz_to_faces[str(my_acz)].add(shadow)
+
+            return {cz: sorted(cz_to_faces[cz]) for cz in requested}
+
+        from ansys.fluent.mcp.common.timings import get_collector as _get_timings
+
+        with _get_timings().time("backend", "mesh_adjacency_probe"):
+            return await self._read_locked(_do)
+
     async def get_command_arguments(self, path: str) -> dict[str, Any] | None:
         """Introspect a Command's keyword-argument signature via PyFluent.
 
@@ -3363,6 +3574,194 @@ class PyFluentBackend(Backend):
             return RunCodeResult(status="ok", message="parse_ok", warnings=warnings)
 
         return await self._run_thread(_do)
+
+    async def dry_run_write(
+        self,
+        path: str,
+        value: Any,
+        *,
+        kind: str = "set",
+        key: Optional[str] = None,
+        index: Optional[int] = None,
+    ) -> dict[str, Any]:
+        """Preview a single write against live state without changing it.
+
+        Deprecated: write previews are application policy and will be removed
+        from this package. Compose them from :meth:`settings_root`,
+        :meth:`validate_write_target` and :meth:`run_read` instead.
+
+        Implementation notes
+        --------------------
+        * Uses the same batched Scheme RPC ``node.get_attrs([...])``
+          that :meth:`probe_path` / :meth:`describe_named_object_template`
+          / :meth:`get_command_arguments` already use, so this method
+          costs at most one round-trip per call.
+        * When ``kind == "set_named"``, the check runs against the
+          named child ``path[key]``. When the child doesn't exist yet
+          AND the collection is not user-creatable, the response
+          reflects that.
+        * ``set_state`` / ``multi_edit`` are checked against the
+          collection / group root only — callers that need per-leaf
+          checks flatten the payload and call this method per leaf.
+        * When the backend is not connected, returns ``status="ok"``
+          with a note (no live state to reason about).
+        """
+        if not self.is_connected():
+            return {
+                "status": "ok",
+                "note": "no live session; dry_run_write is a no-op",
+            }
+
+        # Choose the actual target path based on kind.
+        target_path = path
+        if kind == "set_named" and key:
+            # ``resolve_path`` supports bracket syntax path['key'].
+            target_path = f"{path}['{key}']"
+        elif kind == "set_list_item" and index is not None:
+            target_path = f"{path}[{int(index)}]"
+
+        def _do() -> dict[str, Any]:
+            try:
+                root = self._settings_root()
+            except Exception as exc:  # noqa: BLE001
+                return {
+                    "status": "ok",
+                    "note": f"could not obtain settings root: {exc}",
+                }
+
+            validation = self.validate_write_target(target_path, value)
+            if validation is not None:
+                return validation
+
+            # Resolve the node. Missing path is a definitive "would fail".
+            try:
+                node = resolve_path(root, target_path)
+            except AttributeError as exc:
+                return {
+                    "status": "error",
+                    "error_code": "unknown_attribute",
+                    "message": f"path {target_path!r} does not exist: {exc}",
+                    "hint": (
+                        "call ``find_api`` to locate the intended path "
+                        "or ``get_help`` on the parent to enumerate "
+                        "available children"
+                    ),
+                }
+            except Exception as exc:  # noqa: BLE001
+                return {
+                    "status": "error",
+                    "error_code": "unknown_attribute",
+                    "message": f"could not resolve {target_path!r}: {exc}",
+                }
+
+            # Batched attribute fetch — one Scheme RPC for
+            # active? + allowed-values + read-only? + user-creatable?
+            active: bool | None = None
+            allowed_values: list[Any] = []
+            read_only: bool | None = None
+            get_attrs = getattr(node, "get_attrs", None)
+            if callable(get_attrs):
+                try:
+                    raw = get_attrs(["active?", "allowed-values", "read-only?"])
+                except Exception:  # noqa: BLE001
+                    raw = {}
+                if isinstance(raw, dict):
+                    if "active?" in raw and raw["active?"] is not None:
+                        active = bool(raw["active?"])
+                    a_vals = raw.get("allowed-values")
+                    if isinstance(a_vals, (list, tuple)):
+                        allowed_values = list(a_vals)
+                    if "read-only?" in raw and raw["read-only?"] is not None:
+                        read_only = bool(raw["read-only?"])
+
+            # Legacy fallback for backends whose get_attrs doesn't yet
+            # publish these keys.
+            if active is None:
+                is_active_fn = getattr(node, "is_active", None)
+                if callable(is_active_fn):
+                    try:
+                        active = bool(is_active_fn())
+                    except Exception:  # noqa: BLE001
+                        active = None
+            if not allowed_values:
+                for name in ("allowed_values", "get_allowed_values"):
+                    fn = getattr(node, name, None)
+                    if callable(fn):
+                        try:
+                            av = fn()
+                        except Exception:  # noqa: BLE001
+                            av = None
+                        if isinstance(av, (list, tuple)) and av:
+                            allowed_values = list(av)
+                            break
+
+            # 1. Inactive path -> refuse.
+            if active is False:
+                return {
+                    "status": "error",
+                    "error_code": "inactive_target",
+                    "message": (
+                        f"path {target_path!r} is not active under the current solver mode"
+                    ),
+                    "inactive_path": target_path,
+                    "hint": (
+                        "Inspect the current settings metadata with get_help or get_state "
+                        "and select an active settings path."
+                    ),
+                }
+
+            # 2. Read-only -> refuse writes.
+            write_kinds = ("set", "set_named", "set_list_item", "set_state", "multi_edit")
+            if read_only and kind in write_kinds:
+                return {
+                    "status": "error",
+                    "error_code": "read_only_leaf",
+                    "message": f"{target_path!r} is read-only in the current state",
+                    "hint": (
+                        "read-only leaves usually depend on a governing "
+                        "model toggle (e.g. energy.enabled); enable the "
+                        "parent model before writing"
+                    ),
+                }
+
+            # 3. Value not in allowed_values -> refuse. Only checked
+            #    for scalar-shaped kinds; partial-state dicts are
+            #    caller-flattened by the executor's descriptor
+            #    precheck (which itself calls this method per leaf).
+            if allowed_values and kind in ("set", "set_named", "set_list_item"):
+                # Normalise both sides so ``k-omega`` matches ``k_omega``.
+                def _norm(v: Any) -> str:
+                    return str(v).replace("-", "_").strip().lower()
+
+                norm_value = _norm(value)
+                norm_allowed = {_norm(a): a for a in allowed_values}
+                if norm_value not in norm_allowed:
+                    return {
+                        "status": "error",
+                        "error_code": "value_not_allowed",
+                        "message": (
+                            f"value {value!r} is not in the allowed set for {target_path!r}"
+                        ),
+                        "allowed_values": list(allowed_values),
+                        "rejected_value": str(value),
+                        "hint": (
+                            "pick one of ``allowed_values``; the check "
+                            "normalises ``-`` / ``_`` and case, so a "
+                            "canonicalisation mismatch would not have "
+                            "reached this diagnostic"
+                        ),
+                    }
+
+            return {"status": "ok"}
+
+        try:
+            return await self._read_locked(_do)
+        except Exception as exc:  # noqa: BLE001 — dry_run_write must never
+            # raise; the whole point is a soft-fail preview.
+            return {
+                "status": "ok",
+                "note": f"dry_run_write internal error: {exc}",
+            }
 
     # ------------------------------------------------------------------
     # Visuals
