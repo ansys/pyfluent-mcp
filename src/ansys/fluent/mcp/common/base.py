@@ -667,7 +667,8 @@ class FluentLeafMCP(PyAnsysBaseMCP):
         dict[str, Any]
             Extra keyword fields for the ``not_connected`` payload.
         """
-        return self._activate_recovery(product)
+        del product
+        return {}
 
     def _not_connected(self, tool_name: str, *, reason: Optional[str] = None) -> dict[str, Any]:
         """Build the ``not_connected`` result with recovery valid on this server.
