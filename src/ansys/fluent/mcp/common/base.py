@@ -667,26 +667,6 @@ class FluentLeafMCP(PyAnsysBaseMCP):
         dict[str, Any]
             Extra keyword fields for the ``not_connected`` payload.
         """
-        del product
-        return {}
-
-    def extra_recovery(self, product: Optional[str]) -> dict[str, Any]:
-        """Return extra recovery fields for a ``not_connected`` result.
-
-        Extension point for embedding applications that need another step
-        before a reconnect works (for example starting the solver in their own
-        environment). Return ``{}`` when there is none.
-
-        Parameters
-        ----------
-        product : Optional[str]
-            Value returned by :meth:`owning_product` for the failing tool.
-
-        Returns
-        -------
-        dict[str, Any]
-            Extra keyword fields for the ``not_connected`` payload.
-        """
         return self._activate_recovery(product)
 
     def _not_connected(self, tool_name: str, *, reason: Optional[str] = None) -> dict[str, Any]:

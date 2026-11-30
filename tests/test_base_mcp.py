@@ -195,6 +195,8 @@ class BaseFakeBackend:
         """
         return RunCodeResult(status="ok", stdout=code)
 
+    async def activate_component(self):
+        """Exercise the activate component test helper.
 
         Returns
         -------
