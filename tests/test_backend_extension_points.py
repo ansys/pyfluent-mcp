@@ -59,6 +59,13 @@ def test_adopt_session_and_mark_disconnected():
     assert backend.endpoint is None
 
 
+def test_dry_run_write_works_without_removed_validation_hook():
+    backend = PyFluentBackend()
+    backend.adopt_session(_solver(item=SimpleNamespace()), endpoint="pyfluent://test")
+
+    assert asyncio.run(backend.dry_run_write("item", 1)) == {"status": "ok"}
+
+
 def test_run_exclusive_runs_function_on_worker_thread():
     backend = PyFluentBackend()
 
