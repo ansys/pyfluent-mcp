@@ -310,7 +310,7 @@ def test_read_family_state_handles_empty_batch_and_chunked_paths(monkeypatch):
     assert pyfluent._read_family_state(FamilyNode(["a"], state=["not", "dict"])) == {}
     assert pyfluent._read_family_state(FamilyNode(["a"], fail_state=True)) == {}
 
-    monkeypatch.setenv("FLUIDS_MCP_BATCH_FAMILY_LIMIT", "1")
+    monkeypatch.setenv("FLUENT_MCP_BATCH_FAMILY_LIMIT", "1")
     chunked = pyfluent._read_family_state(
         FamilyNode(["a", "b", "c"], item_states={"a": {"x": 1}, "b": ["skip"], "c": {"z": 3}})
     )
@@ -321,9 +321,9 @@ def test_read_family_state_handles_empty_batch_and_chunked_paths(monkeypatch):
     )
     assert skipped == {"ok": {"x": 1}}
 
-    monkeypatch.setenv("FLUIDS_MCP_BATCH_FAMILY_LIMIT", "bad")
+    monkeypatch.setenv("FLUENT_MCP_BATCH_FAMILY_LIMIT", "bad")
     assert pyfluent._batch_family_limit() == 5000
-    monkeypatch.setenv("FLUIDS_MCP_BATCH_FAMILY_LIMIT", "0")
+    monkeypatch.setenv("FLUENT_MCP_BATCH_FAMILY_LIMIT", "0")
     assert pyfluent._batch_family_limit() == 0
 
 

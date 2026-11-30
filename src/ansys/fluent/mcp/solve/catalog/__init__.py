@@ -17,7 +17,7 @@
 """Solve settings catalog (discovery, indexing, retrieval).
 
 * :mod:`ansys.fluent.mcp.solve.catalog.schema`: Offline-cached
-  PyFluent settings tree (~62k paths) used by the plan validator and
+  PyFluent settings tree (~62k paths) used by offline validation and
   the indexer.
 * :mod:`ansys.fluent.mcp.solve.catalog.index`: Keyword inverted
   index built on top of the schema. Drives ``find_setting_path``.

@@ -57,11 +57,12 @@ from importlib import resources
 import json
 import logging
 import math
-import os
 from pathlib import Path
 import re
 import threading
 from typing import Iterable, Optional
+
+from ansys.fluent.mcp.common.config import env_value
 
 logger = logging.getLogger("ansys.fluent.mcp.api_index")
 
@@ -242,7 +243,7 @@ class ApiIndex:
         """
         if self._custom_path:
             return Path(self._custom_path)
-        env_path = os.getenv("FLUIDS_MCP_API_OBJECTS_PATH")
+        env_path = env_value("API_OBJECTS_PATH")
         if env_path and Path(env_path).is_file():
             return Path(env_path)
         # Preferred path: importlib.resources over the generated api_tree

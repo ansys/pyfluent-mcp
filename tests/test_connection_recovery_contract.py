@@ -65,7 +65,7 @@ async def test_all_generic_tools_share_canonical_recovery(
     monkeypatch, host_contract, name, arguments
 ):
     """Typed guards must not strip required server-specific recovery fields."""
-    monkeypatch.setenv("FLUIDS_MCP_HOST_CONTRACT", host_contract)
+    monkeypatch.setenv("FLUENT_MCP_HOST_CONTRACT", host_contract)
     server = BareLeaf(backends={"pyfluent": DisconnectedBackend()}, expose_tools=("connect", name))
     payload = _structured(await server.call_tool(name, arguments))
     assert payload["error_code"] == "not_connected"

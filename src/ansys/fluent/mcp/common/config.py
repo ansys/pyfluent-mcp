@@ -14,12 +14,15 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Centralized environment-variable configuration for PyFluent MPP.
+"""Centralized environment-variable configuration for PyFluent MCP.
 
-Every ``FLUIDS_MCP_*`` variable is read once at startup and validated. ``validate_config()``
+Every ``FLUENT_MCP_*`` variable is read once at startup and validated. ``validate_config()``
 is called from each leaf's CLI entry point so a typo or out-of-range
 value fails fast with a clear message instead of silently corrupting
 runtime behavior later.
+
+The earlier ``FLUIDS_MCP_*`` spelling of each variable is still read when the
+``FLUENT_MCP_*`` one is unset, with a ``DeprecationWarning``.
 """
 
 from __future__ import annotations
@@ -27,43 +30,107 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import logging
 import os
-from typing import Optional
+from typing import Mapping, Optional
+import warnings as _warnings
 
 logger = logging.getLogger("ansys.fluent.mcp.config")
 
+ENV_PREFIX = "FLUENT_MCP_"
+"""Prefix of every environment variable this package reads."""
+
+LEGACY_ENV_PREFIX = "FLUIDS_MCP_"
+"""Deprecated prefix, still read when the ``FLUENT_MCP_*`` variable is unset."""
+
+_SETTINGS: tuple[str, ...] = (
+    "HTTP_TIMEOUT",
+    "VERIFY_TLS",
+    "API_OBJECTS_PATH",
+    "CACHE_DIR",
+    "CA_BUNDLE",
+    "LOG_LEVEL",
+    "SESSION_LOGS",
+    "DISABLE_SESSION_LOGS",
+    "SESSION_LOG_DIR",
+    "SESSION_LOG_LEVEL",
+    "HOST_CONTRACT",
+    "SETTINGS_JSON",
+    "BATCH_FAMILY_LIMIT",
+    "STRICT_VALIDATION",
+    "MAX_STATE_BYTES",
+    "BACKEND_TRACE",
+)
 
 # Public allow-list of recognized environment variables. A startup warning is emitted
-# for any ``FLUIDS_MCP_*`` environment variable on the process that is NOT in this set
-# so users catch typos like ``FLUIDS_MCP_QRDANT_URL``.
+# for any ``FLUENT_MCP_*`` (or legacy ``FLUIDS_MCP_*``) environment variable on the
+# process that is NOT in this set so users catch misspelled variable names.
 _KNOWN_ENV_VARS: frozenset[str] = frozenset(
-    {
-        "FLUIDS_MCP_HTTP_TIMEOUT",
-        "FLUIDS_MCP_VERIFY_TLS",
-        "FLUIDS_MCP_API_OBJECTS_PATH",
-        "FLUIDS_MCP_CACHE_DIR",
-        "FLUIDS_MCP_CA_BUNDLE",
-        "FLUIDS_MCP_LOG_LEVEL",
-        "FLUIDS_MCP_SESSION_LOGS",
-        "FLUIDS_MCP_DISABLE_SESSION_LOGS",
-        "FLUIDS_MCP_SESSION_LOG_DIR",
-        "FLUIDS_MCP_SESSION_LOG_LEVEL",
-        "FLUIDS_MCP_HOST_CONTRACT",
-        "FLUIDS_MCP_SETTINGS_JSON",
-        "FLUIDS_MCP_BATCH_FAMILY_LIMIT",
-        "FLUIDS_MCP_STRICT_VALIDATION",
-        "FLUIDS_MCP_MAX_STATE_BYTES",
-    }
+    prefix + setting for prefix in (ENV_PREFIX, LEGACY_ENV_PREFIX) for setting in _SETTINGS
 )
 
 # Variables declared by host packages that build on this one (see ``register_known_env_vars``).
 _REGISTERED_ENV_VARS: set[str] = set()
 
+_WARNED_LEGACY: set[str] = set()
+
+
+def env_var(setting: str, env: Optional[Mapping[str, str]] = None) -> tuple[str, Optional[str]]:
+    """Return the variable name and value for one setting.
+
+    ``FLUENT_MCP_<setting>`` wins. The deprecated ``FLUIDS_MCP_<setting>`` is
+    read only when it is unset, and warns once per process.
+
+    Parameters
+    ----------
+    setting : str
+        Setting name without prefix, for example ``"HTTP_TIMEOUT"``.
+    env : Optional[Mapping[str, str]]
+        Environment mapping to read instead of the process environment.
+
+    Returns
+    -------
+    tuple[str, Optional[str]]
+        The name that supplied the value (the ``FLUENT_MCP_*`` name when unset)
+        and the raw value, or ``None``.
+    """
+    src = os.environ if env is None else env
+    name = ENV_PREFIX + setting
+    if name in src:
+        return name, src[name]
+    legacy = LEGACY_ENV_PREFIX + setting
+    if legacy in src:
+        if legacy not in _WARNED_LEGACY:
+            _WARNED_LEGACY.add(legacy)
+            _warnings.warn(
+                f"{legacy} is deprecated; set {name} instead.", DeprecationWarning, stacklevel=2
+            )
+        return legacy, src[legacy]
+    return name, None
+
+
+def env_value(setting: str, env: Optional[Mapping[str, str]] = None) -> Optional[str]:
+    """Return the raw value of one setting (see :func:`env_var`), or ``None``.
+
+    Parameters
+    ----------
+    setting : str
+        Setting name without prefix, for example ``"HTTP_TIMEOUT"``.
+    env : Optional[Mapping[str, str]]
+        Environment mapping to read instead of the process environment.
+
+    Returns
+    -------
+    Optional[str]
+        The raw value, or ``None`` when neither spelling is set.
+    """
+    return env_var(setting, env)[1]
+
 
 def register_known_env_vars(*names: str) -> None:
-    """Declare additional ``FLUIDS_MCP_*`` variables read by a host package.
+    """Declare additional environment variables read by a host package.
 
-    Hosts that extend this package register the variables they own so the
-    unknown-variable typo warning only fires for genuinely unknown names.
+    Hosts that extend this package and share its variable prefix register the
+    variables they own so the unknown-variable typo warning only fires for
+    genuinely unknown names.
 
     Parameters
     ----------
@@ -79,7 +146,7 @@ def register_known_env_vars(*names: str) -> None:
 
 
 def known_env_vars() -> frozenset[str]:
-    """Return every recognized ``FLUIDS_MCP_*`` variable name.
+    """Return every recognized environment variable name.
 
     Returns
     -------
@@ -90,7 +157,7 @@ def known_env_vars() -> frozenset[str]:
 
 
 @dataclass(frozen=True)
-class FluidsMCPConfig:
+class FluentMCPConfig:
     """Resolved configuration values."""
 
     http_timeout: float = 300.0
@@ -157,12 +224,13 @@ def parse_float(name: str, raw: str, *, minimum: float = 0.0) -> float:
     return v
 
 
-def load_config(env: Optional[dict[str, str]] = None) -> FluidsMCPConfig:
+def load_config(env: Optional[dict[str, str]] = None) -> FluentMCPConfig:
     """Read and validate every recognized environment variable.
 
     Pass ``env`` to inject a synthetic environment for unit tests.
-    Unknown ``FLUIDS_MCP_*`` variables produce a warning string in the
-    returned config (also logged at WARNING level), but do not abort.
+    Unknown ``FLUENT_MCP_*`` (or legacy ``FLUIDS_MCP_*``) variables produce a
+    warning string in the returned config (also logged at WARNING level), but
+    do not abort.
 
     Parameters
     ----------
@@ -171,16 +239,16 @@ def load_config(env: Optional[dict[str, str]] = None) -> FluidsMCPConfig:
 
     Returns
     -------
-    FluidsMCPConfig
+    FluentMCPConfig
         Result produced by the function.
     """
     src = os.environ if env is None else env
     warnings: list[str] = []
 
-    # Detect typos in ``FLUIDS_MCP_*`` env vars.
+    # Detect typos in prefixed env vars.
     known = known_env_vars()
     for key in src:
-        if key.startswith("FLUIDS_MCP_") and key not in known:
+        if key.startswith((ENV_PREFIX, LEGACY_ENV_PREFIX)) and key not in known:
             msg = (
                 f"Unknown environment variable {key!r} (ignored). Known variables: {sorted(known)}"
             )
@@ -188,36 +256,35 @@ def load_config(env: Optional[dict[str, str]] = None) -> FluidsMCPConfig:
             logger.warning(msg)
 
     http_timeout = 300.0
-    raw = src.get("FLUIDS_MCP_HTTP_TIMEOUT")
+    name, raw = env_var("HTTP_TIMEOUT", src)
     if raw:
-        http_timeout = parse_float("FLUIDS_MCP_HTTP_TIMEOUT", raw, minimum=0.0)
+        http_timeout = parse_float(name, raw, minimum=0.0)
 
     verify_tls = True
-    raw = src.get("FLUIDS_MCP_VERIFY_TLS")
+    name, raw = env_var("VERIFY_TLS", src)
     if raw is not None:
-        verify_tls = parse_bool("FLUIDS_MCP_VERIFY_TLS", raw, default=True)
+        verify_tls = parse_bool(name, raw, default=True)
     if not verify_tls:
         warnings.append(
-            "FLUIDS_MCP_VERIFY_TLS is disabled; HTTP backends will not "
+            f"{name} is disabled; HTTP backends will not "
             "verify server certificates. Use only on trusted networks."
         )
 
-    log_level = src.get("FLUIDS_MCP_LOG_LEVEL", "INFO").upper()
+    name, raw = env_var("LOG_LEVEL", src)
+    log_level = (raw or "INFO").upper()
     if log_level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
-        raise ConfigError(
-            f"FLUIDS_MCP_LOG_LEVEL={log_level!r} must be one of DEBUG/INFO/WARNING/ERROR/CRITICAL."
-        )
+        raise ConfigError(f"{name}={log_level!r} must be one of DEBUG/INFO/WARNING/ERROR/CRITICAL.")
 
-    return FluidsMCPConfig(
+    return FluentMCPConfig(
         http_timeout=http_timeout,
         verify_tls=verify_tls,
-        api_objects_path=src.get("FLUIDS_MCP_API_OBJECTS_PATH"),
+        api_objects_path=env_value("API_OBJECTS_PATH", src),
         log_level=log_level,
         warnings=tuple(warnings),
     )
 
 
-def validate_config(env: Optional[dict[str, str]] = None) -> FluidsMCPConfig:
+def validate_config(env: Optional[dict[str, str]] = None) -> FluentMCPConfig:
     """Validate configuration.
 
     Alias of :func:`load_config` that raises :class:`ConfigError` on any issue.
@@ -230,15 +297,23 @@ def validate_config(env: Optional[dict[str, str]] = None) -> FluidsMCPConfig:
 
     Returns
     -------
-    FluidsMCPConfig
+    FluentMCPConfig
         Result produced by the function.
     """
     return load_config(env=env)
 
 
+#: Deprecated alias of :class:`FluentMCPConfig`, kept for existing integrations.
+FluidsMCPConfig = FluentMCPConfig
+
 __all__ = [
+    "ENV_PREFIX",
+    "LEGACY_ENV_PREFIX",
+    "FluentMCPConfig",
     "FluidsMCPConfig",
     "ConfigError",
+    "env_value",
+    "env_var",
     "known_env_vars",
     "load_config",
     "parse_bool",

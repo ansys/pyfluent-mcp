@@ -28,7 +28,7 @@ The on-disk file is ~0.8 MB gzipped (~11.7 MB uncompressed). Because parsing
 the JSON is the expensive step (~150 ms on a recent laptop), the
 loader is lazy and lru-cached.
 
-Override the bundled file by setting ``FLUIDS_MCP_SETTINGS_JSON`` to
+Override the bundled file by setting ``FLUENT_MCP_SETTINGS_JSON`` to
 an absolute path (``.json`` or ``.json.gz``). This is useful for testing a
 newer Fluent build before rolling a new vendored snapshot.
 """
@@ -41,14 +41,15 @@ import gzip
 from importlib import resources
 import json
 import logging
-import os
 from pathlib import Path
 from typing import Any
+
+from ansys.fluent.mcp.common.config import env_value
 
 logger = logging.getLogger(__name__)
 
 _DEFAULT_VERSION = "271"
-_OVERRIDE_ENV = "FLUIDS_MCP_SETTINGS_JSON"
+_OVERRIDE_ENV = "FLUENT_MCP_SETTINGS_JSON"
 
 
 @dataclass(frozen=True)
@@ -465,7 +466,7 @@ class SettingsSchema:
 def load_settings_schema(version: str = _DEFAULT_VERSION) -> SettingsSchema | None:
     """Load the schema for a version. Currently only ``"271"`` is bundled.
 
-    Honors ``FLUIDS_MCP_SETTINGS_JSON`` for ad-hoc overrides. Returns
+    Honors ``FLUENT_MCP_SETTINGS_JSON`` for ad-hoc overrides. Returns
     ``None`` (and logs at INFO) if no schema can be located. Callers
     must treat schema-based checks as best-effort.
 
@@ -479,7 +480,7 @@ def load_settings_schema(version: str = _DEFAULT_VERSION) -> SettingsSchema | No
     SettingsSchema | None
         Collection containing the operation results.
     """
-    override = os.getenv(_OVERRIDE_ENV)
+    override = env_value("SETTINGS_JSON")
     src_path: Path | None = None
     if override:
         cand = Path(override)

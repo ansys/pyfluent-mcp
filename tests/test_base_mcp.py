@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 from ansys.fluent.mcp.common import base
-from ansys.fluent.mcp.common.base import FluidsLeafMCP, select_named_objects_from_mapping
+from ansys.fluent.mcp.common.base import FluentLeafMCP, select_named_objects_from_mapping
 from ansys.fluent.mcp.common.domain_tools import DomainTool, DomainToolSpec
 from ansys.fluent.mcp.common.errors import NotConnectedError
 from ansys.fluent.mcp.common.models import ConnectResult, RunCodeResult, SessionStatus
@@ -241,7 +241,7 @@ class BaseFakeBackend:
         return {"action": "refresh"}
 
 
-class BareLeaf(FluidsLeafMCP):
+class BareLeaf(FluentLeafMCP):
     leaf_name = "bare"
     component_label = "component"
     default_backend_kind = "pyfluent"
@@ -851,7 +851,7 @@ def test_backend_selection_and_run_helpers(monkeypatch):
         The function completes through its side effects.
     """
 
-    class RunnableLeaf(FluidsLeafMCP):
+    class RunnableLeaf(FluentLeafMCP):
         leaf_name = "runnable"
         default_backend_kind = "pyfluent"
 

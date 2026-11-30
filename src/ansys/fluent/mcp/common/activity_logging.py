@@ -21,9 +21,8 @@ Used by:
 * :func:`ansys.fluent.mcp.solve.backends.pyfluent.PyFluentBackend.run_code`
   to log the snippet that was sent to the live solver and the response
   it produced.
-* An optional higher-level agent layer (when installed) to log every
-  tool invocation (name, sanitized arguments, latency, brief result). This
-  package exposes the helpers. It does not import that layer.
+* Embedding applications that log their own tool invocations (name,
+  sanitized arguments, latency, brief result).
 
 All records flow through Python's ``logging`` module on dedicated child
 loggers under the ``ansys.fluent.mcp`` namespace so they are captured by
