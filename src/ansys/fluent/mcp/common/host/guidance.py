@@ -35,10 +35,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-_RECONNECT = (
-    "Call session_status, then connect (and activate the component with its manage_* tool) "
-    "before retrying the same call."
-)
+_RECONNECT = "Call session_status, then connect before retrying the same call."
 _WAIT_AND_CHECK = (
     "The operation may still be running. Call session_status before retrying, and do not "
     "start a second instance."

@@ -13,7 +13,7 @@ PyFluent-MCP exposes **25 tools** organized into 6 groups:
    * - Group
      - Tools
    * - Connection & session
-     - ``connect``, ``disconnect``, ``session_status``, ``solver_status``, ``manage_fluent``
+     - ``connect``, ``disconnect``, ``session_status``, ``solver_status``
    * - Schema discovery
      - ``find_api``, ``get_help``, ``get_state``, ``get_targeted_context``
    * - Named objects
@@ -37,7 +37,7 @@ Live versus offline tools
 
 **Live-session tools** require PyFluent and a connected Fluent solver:
 
-- ``connect``, ``disconnect``, ``session_status``, ``solver_status``, ``manage_fluent``
+- ``connect``, ``disconnect``, ``session_status``, ``solver_status``
 - ``get_state``, ``get_targeted_context``, named-object tools
 - ``run_code``, ``summarize_setup``, ``simulation_report``, ``screenshot``
 - ``mesh_quality``, ``list_fields``, ``compare_files``, ``probe_path``,

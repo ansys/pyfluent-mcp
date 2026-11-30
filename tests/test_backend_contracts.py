@@ -178,15 +178,10 @@ def test_backend_default_methods_and_validation(monkeypatch):
     asyncio.run(raises_unavailable(lambda: backend.get_help("x")))
     asyncio.run(raises_unavailable(lambda: backend.solver_status()))
     asyncio.run(raises_unavailable(lambda: backend.get_targeted_context(paths_to_check=["x"])))
-    asyncio.run(raises_unavailable(lambda: backend.mesh_adjacency_probe(["fluid"])))
     asyncio.run(raises_unavailable(lambda: backend.run_code("x = 1")))
     asyncio.run(raises_unavailable(lambda: backend.mesh_counts()))
     asyncio.run(raises_unavailable(lambda: backend.mesh_quality()))
     asyncio.run(raises_unavailable(lambda: backend.mesh_check()))
-    asyncio.run(raises_unavailable(lambda: backend.activate_component()))
-    asyncio.run(raises_unavailable(lambda: backend.deactivate_component()))
-    asyncio.run(raises_unavailable(lambda: backend.update_component()))
-    asyncio.run(raises_unavailable(lambda: backend.refresh_component()))
     asyncio.run(raises_unavailable(lambda: backend.screenshot()))
 
     class Hit:

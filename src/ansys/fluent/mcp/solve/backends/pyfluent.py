@@ -1061,13 +1061,6 @@ class PyFluentBackend(Backend):
         """
         return tree
 
-    def validate_write_target(self, path, value):
-        """Return an error mapping to reject a ``dry_run_write`` target, else ``None``.
-
-        Extension point: native settings checks still run when this returns ``None``.
-        """
-        return None
-
     # ------------------------------------------------------------------
     # Lifecycle
     # ------------------------------------------------------------------
@@ -3594,8 +3587,8 @@ class PyFluentBackend(Backend):
         """Preview a single write against live state without changing it.
 
         Deprecated: write previews are application policy and will be removed
-        from this package. Compose them from :meth:`settings_root`,
-        :meth:`validate_write_target` and :meth:`run_read` instead.
+        from this package. Compose them from :meth:`settings_root` and
+        :meth:`run_read` instead.
 
         Implementation notes
         --------------------
@@ -3635,10 +3628,6 @@ class PyFluentBackend(Backend):
                     "status": "ok",
                     "note": f"could not obtain settings root: {exc}",
                 }
-
-            validation = self.validate_write_target(target_path, value)
-            if validation is not None:
-                return validation
 
             # Resolve the node. Missing path is a definitive "would fail".
             try:

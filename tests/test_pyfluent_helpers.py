@@ -812,58 +812,6 @@ def test_pyfluent_connect_import_failure_launch_failure_and_close_fallback(monke
     assert backend._solver is None
 
 
-def test_pyfluent_dry_run_write_previews_live_write_failures():
-    """Verify that dry-run write catches live-path failures without mutating."""
-
-    read_only = FakeSettingsNode(attrs={"active?": True, "read-only?": True})
-    inactive = FakeSettingsNode(attrs={"active?": False})
-    model = FakeSettingsNode(attrs={"active?": True, "allowed-values": ["k-omega", "k-epsilon"]})
-    fallback_model = FakeSettingsNode(active=True, allowed=["steady", "transient"])
-    wall = FakeNamedCollection(
-        ["wall-1"],
-        items={"wall-1": FakeSettingsNode(attrs={"active?": True, "allowed-values": ["Coupled"]})},
-    )
-    values = [FakeSettingsNode(attrs={"active?": True, "allowed-values": [10, 20]})]
-    root = SimpleNamespace(
-        setup=SimpleNamespace(
-            boundary_conditions=SimpleNamespace(wall=wall),
-            general=SimpleNamespace(solver=SimpleNamespace(time=fallback_model)),
-            models=SimpleNamespace(viscous=SimpleNamespace(model=model)),
-            read_only=read_only,
-            inactive=inactive,
-            values=values,
-        )
-    )
-    backend = pyfluent.PyFluentBackend()
-    backend._solver = SimpleNamespace(settings=root, is_active=lambda: True)
-
-    missing = asyncio.run(backend.dry_run_write("setup.missing", "x"))
-    inactive_result = asyncio.run(backend.dry_run_write("setup.inactive", "x"))
-    read_only_result = asyncio.run(backend.dry_run_write("setup.read_only", "x"))
-    assert missing["error_code"] == "unknown_attribute"
-    assert inactive_result["error_code"] == "inactive_target"
-    assert read_only_result["error_code"] == "read_only_leaf"
-
-    rejected = asyncio.run(backend.dry_run_write("setup.models.viscous.model", "bad"))
-    assert rejected["error_code"] == "value_not_allowed"
-    assert rejected["allowed_values"] == ["k-omega", "k-epsilon"]
-
-    assert asyncio.run(backend.dry_run_write("setup.models.viscous.model", "K_Omega")) == {
-        "status": "ok"
-    }
-    assert asyncio.run(backend.dry_run_write("setup.general.solver.time", "Transient")) == {
-        "status": "ok"
-    }
-    assert asyncio.run(
-        backend.dry_run_write(
-            "setup.boundary_conditions.wall", "Coupled", kind="set_named", key="wall-1"
-        )
-    ) == {"status": "ok"}
-    assert asyncio.run(
-        backend.dry_run_write("setup.values", 20, kind="set_list_item", index=0)
-    ) == {"status": "ok"}
-
-
 def test_pyfluent_live_context_methods_with_fake_settings_tree(monkeypatch):
     """Verify that pyfluent live context methods with fake settings tree.
 
@@ -1274,8 +1222,8 @@ def test_pyfluent_command_call_diagnostics_for_commands_named_families_and_leave
     )
 
 
-def test_pyfluent_mesh_adjacency_fields_and_status_helpers():
-    """Verify that pyfluent mesh adjacency fields and status helpers.
+def test_pyfluent_fields_and_status_helpers():
+    """Verify that pyfluent fields and status helpers.
 
     Returns
     -------
@@ -1283,56 +1231,7 @@ def test_pyfluent_mesh_adjacency_fields_and_status_helpers():
         The function completes through its side effects.
     """
 
-    class Face:
-        def __init__(self, adjacent, shadow=None):
-            """Initialize the Face instance.
-
-            Parameters
-            ----------
-            adjacent : Any
-                Adjacent to supply to the function.
-            shadow : Any
-                Shadow to supply to the function.
-
-            Returns
-            -------
-            None
-                The function completes through its side effects.
-            """
-            self._adjacent = adjacent
-            self._shadow = shadow
-
-        def adjacent_cell_zone(self):
-            """Exercise the adjacent cell zone test helper.
-
-            Returns
-            -------
-            None
-                The function completes through its side effects.
-            """
-            return self._adjacent
-
-        def shadow_face_zone(self):
-            """Exercise the shadow face zone test helper.
-
-            Returns
-            -------
-            None
-                The function completes through its side effects.
-            """
-            return self._shadow
-
-    wall = FakeNamedCollection(
-        ["hot-wall", "hot-wall-shadow"],
-        items={"hot-wall": Face("fluid", "hot-wall-shadow"), "hot-wall-shadow": Face("solid")},
-        state={
-            "hot-wall": {"thermal": {"thermal_condition": "Coupled"}},
-            "hot-wall-shadow": {"thermal": {"thermal_condition": "Fixed Temperature"}},
-        },
-    )
-    inlet = FakeNamedCollection(["inlet"], items={"inlet": Face("fluid")}, state={"inlet": {}})
     setup = SimpleNamespace(
-        boundary_conditions=SimpleNamespace(wall=wall, velocity_inlet=inlet),
         general=SimpleNamespace(solver=FakeSettingsNode(state={"time": "unsteady-2nd-order"})),
     )
     solution = SimpleNamespace(
@@ -1349,11 +1248,6 @@ def test_pyfluent_mesh_adjacency_fields_and_status_helpers():
         scheme=FakeScheme(values={}),
     )
 
-    assert asyncio.run(backend.mesh_adjacency_probe(["fluid", "solid"])) == {
-        "fluid": ["hot-wall", "hot-wall-shadow", "inlet"],
-        "solid": ["hot-wall", "hot-wall-shadow"],
-    }
-    assert asyncio.run(backend.mesh_adjacency_probe([])) == {}
     assert asyncio.run(backend.list_fields()) == {
         "fields": ["pressure", "velocity"],
         "scope": "any",
@@ -1397,8 +1291,8 @@ def test_solver_status_failed_data_probe_remains_unknown():
     assert asyncio.run(backend.solver_status())["initialized"] is None
 
 
-def test_pyfluent_mesh_adjacency_and_field_failure_fallbacks():
-    """Verify that pyfluent mesh adjacency and field failure fallbacks.
+def test_pyfluent_field_failure_fallbacks():
+    """Verify that pyfluent field failure fallbacks.
 
     Returns
     -------
@@ -1406,50 +1300,7 @@ def test_pyfluent_mesh_adjacency_and_field_failure_fallbacks():
         The function completes through its side effects.
     """
 
-    class RaisingNames(FakeNamedCollection):
-        def get_object_names(self):
-            """Return the object names.
-
-            Returns
-            -------
-            None
-                The function completes through its side effects.
-            """
-            raise RuntimeError("inactive family")
-
-    class MissingFace:
-        adjacent_cell_zone = None
-        shadow_face_zone = None
-
-    wall = FakeNamedCollection(
-        ["bad-wall", "plain-wall", "no-shadow"],
-        items={
-            "bad-wall": MissingFace(),
-            "plain-wall": MissingFace(),
-            "no-shadow": MissingFace(),
-        },
-        state={
-            "bad-wall": ["skip"],
-            "plain-wall": {"thermal": "not-dict"},
-            "no-shadow": {"thermal": {"thermal_condition": "Coupled"}},
-        },
-    )
-    setup = SimpleNamespace(
-        boundary_conditions=SimpleNamespace(wall=wall, velocity_inlet=RaisingNames(["x"]))
-    )
     backend = pyfluent.PyFluentBackend()
-    backend._solver = SimpleNamespace(
-        settings=SimpleNamespace(setup=setup), fields_info=SimpleNamespace()
-    )
-
-    assert asyncio.run(backend.mesh_adjacency_probe(["fluid"], bc_filter=("wall", "unknown"))) == {
-        "fluid": []
-    }
-
-    backend._solver = SimpleNamespace(settings=SimpleNamespace(setup=SimpleNamespace()))
-    with pytest.raises(pyfluent.BackendUnavailableError):
-        asyncio.run(backend.mesh_adjacency_probe(["fluid"]))
-
     backend._solver = SimpleNamespace(
         fields_info=SimpleNamespace(get_fields_info=lambda: {"z": {}, "a": {}})
     )
