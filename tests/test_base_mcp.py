@@ -195,50 +195,6 @@ class BaseFakeBackend:
         """
         return RunCodeResult(status="ok", stdout=code)
 
-    async def activate_component(self):
-        """Exercise the activate component test helper.
-
-        Returns
-        -------
-        None
-            The function completes through its side effects.
-        """
-        self.lifecycle.append("activate")
-        return {"action": "activate"}
-
-    async def deactivate_component(self):
-        """Exercise the deactivate component test helper.
-
-        Returns
-        -------
-        None
-            The function completes through its side effects.
-        """
-        self.lifecycle.append("deactivate")
-        return {"action": "deactivate"}
-
-    async def update_component(self):
-        """Update component.
-
-        Returns
-        -------
-        None
-            The function completes through its side effects.
-        """
-        self.lifecycle.append("update")
-        return {"action": "update"}
-
-    async def refresh_component(self):
-        """Exercise the refresh component test helper.
-
-        Returns
-        -------
-        None
-            The function completes through its side effects.
-        """
-        self.lifecycle.append("refresh")
-        return {"action": "refresh"}
-
 
 class BareLeaf(FluentLeafMCP):
     leaf_name = "bare"
