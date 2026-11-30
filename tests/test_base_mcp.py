@@ -463,7 +463,7 @@ def test_undeclared_attach_if_running_is_never_called_implicitly(passive_flag):
 
 
 def test_standalone_recovery_matches_standalone_connect_signature():
-    """Recovery args must be accepted by THIS server's ``connect`` tool."""
+    """Recovery args must be accepted by this server's connect tool."""
     backend = BaseFakeBackend(connected=False)
 
     async def scenario():
