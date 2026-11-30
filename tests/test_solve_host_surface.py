@@ -69,7 +69,7 @@ def test_server_can_turn_off_host_contract(monkeypatch):
         host_contract = False
 
     assert _OwnContract()._host_contract is None
-    monkeypatch.setenv("FLUIDS_MCP_HOST_CONTRACT", "0")
+    monkeypatch.setenv("FLUENT_MCP_HOST_CONTRACT", "0")
     assert SolveMCP()._host_contract is None
 
 
@@ -101,7 +101,7 @@ async def test_resources_and_prompts_offline():
 
 @pytest.mark.parametrize("host_contract", ["0", "1"])
 async def test_stdio_round_trip(tmp_path, monkeypatch, host_contract):
-    monkeypatch.setenv("FLUIDS_MCP_HOST_CONTRACT", host_contract)
+    monkeypatch.setenv("FLUENT_MCP_HOST_CONTRACT", host_contract)
     from fastmcp.client.transports import PythonStdioTransport
 
     script = tmp_path / "serve_solve.py"

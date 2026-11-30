@@ -84,7 +84,7 @@ will fail with an unreviewed package payload error.
 How registration works
 ----------------------
 
-:class:`~ansys.fluent.mcp.common.base.FluidsLeafMCP` synthesizes a wrapper whose
+:class:`~ansys.fluent.mcp.common.base.FluentLeafMCP` synthesizes a wrapper whose
 ``inspect.Signature`` mirrors the handler minus the leading ``backend`` parameter. FastMCP
 uses that wrapper to expose the tool to MCP clients with the correct input schema.
 

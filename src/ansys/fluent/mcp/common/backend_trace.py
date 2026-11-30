@@ -16,7 +16,8 @@
 
 """Diagnostic tracer for backend state-query calls.
 
-Enable with the ``FLUIDS_BACKEND_TRACE`` env var:
+Enable with the ``FLUENT_MCP_BACKEND_TRACE`` env var (the earlier
+``FLUIDS_BACKEND_TRACE`` name is still read):
 
 * ``1`` / ``true`` / ``on`` — emit one INFO line per call, no stack.
 * ``stack`` — INFO line **plus** a 6-frame caller stack (skipping
@@ -42,6 +43,8 @@ from __future__ import annotations
 import logging
 import os
 import traceback
+
+from ansys.fluent.mcp.common.config import env_value
 
 logger = logging.getLogger("ansys.fluent.mcp.backend_trace")
 
@@ -78,7 +81,9 @@ def _mode() -> str | None:
     str | None
         Optional value produced by the operation.
     """
-    raw = (os.environ.get("FLUIDS_BACKEND_TRACE") or "").strip().lower()
+    raw = (
+        (env_value("BACKEND_TRACE") or os.environ.get("FLUIDS_BACKEND_TRACE") or "").strip().lower()
+    )
     if raw in ("1", "true", "on", "yes"):
         return "line"
     if raw in ("stack", "trace", "frames"):

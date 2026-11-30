@@ -12,8 +12,8 @@ description: |
   `select_named_objects`, `summarize_setup`, `simulation_report`,
   `solver_status`, `run_code`, `validate_code`, `screenshot`,
   `mesh_quality`, `list_fields`, `compare_files`.
-  This is a STATELESS leaf: there is no plan/journal/rollback and no
-  `propose_step` / `finalize` planning machinery — `run_code` mutates
+  This is a STATELESS leaf with no plan, journal or rollback:
+  `run_code` mutates
   the live solver immediately. DO NOT USE FOR generic Python /
   CFD-theory questions unrelated to Fluent.
 ---
@@ -86,7 +86,7 @@ PyFluent has exactly **five** top-level path roots:
 
 `setup.solution.*` **does not exist**.
 
-## Recipes for common intents
+## Common intents
 
 ### "Show mesh quality / skewness / orthogonal quality / aspect ratio / check mesh"
 
@@ -199,9 +199,8 @@ run_code(code="solver.file.read_data(file_name=r'<path>')")
 ## Anti-patterns (do not do)
 
 - `.tui.*` calls of any kind, including via `run_code`.
-- Calling planning/governance tools (`propose_step`, `finalize`,
-  `summarize_session`, `inspect_api`, `validate_setup`) — they are
-  NOT part of this server.
+- Calling tools that are not in the roster above — they are NOT part
+  of this server.
 - Routing "mesh quality" / "skewness" / "orthogonal quality" /
   "aspect ratio" / "check mesh" through `simulation_report`,
   `summarize_setup`, or hand-written `run_code` — call the
@@ -216,7 +215,7 @@ run_code(code="solver.file.read_data(file_name=r'<path>')")
 ## Planning, retries, and recovery — host responsibility
 
 This server is **stateless**. It deliberately ships no planner, no
-journal, no recipe registry, and no rollback. Multi-step plan
+journal, and no rollback. Multi-step plan
 construction, undo, retry policies, and "propose → confirm → apply"
 flows are the **host's responsibility** (VS Code Copilot, Cursor,
 Claude Desktop, or any custom agent that connects over MCP).
@@ -250,5 +249,5 @@ will:
   `fluent://solver/status` and `fluent://case/named-objects` are
   attachable context. Workflow prompts belong to the host.
 
-Turn the host contract off with `FLUIDS_MCP_HOST_CONTRACT=0` if your
+Turn the host contract off with `FLUENT_MCP_HOST_CONTRACT=0` if your
 host implements its own.

@@ -174,14 +174,14 @@ Tool return types
    * - ``RunCodeResult``
      - ``run_code``
 
-Configuration is loaded from ``FLUIDS_MCP_*`` environment variables via
+Configuration is loaded from ``FLUENT_MCP_*`` environment variables via
 :func:`~ansys.fluent.mcp.load_config`. Use :func:`~ansys.fluent.mcp.validate_config`
 to check the configuration at startup.
 
 Error types
 ~~~~~~~~~~~
 
-All errors inherit from ``FluidsMCPError``:
+All errors inherit from ``FluentMCPError``:
 
 .. list-table::
    :header-rows: 1
@@ -213,7 +213,7 @@ The package re-exports the server class and shared models from its top-level nam
        SolveMCP,
        ConnectResult,
        RunCodeResult,
-       FluidsMCPConfig,
+       FluentMCPConfig,
        load_config,
    )
 

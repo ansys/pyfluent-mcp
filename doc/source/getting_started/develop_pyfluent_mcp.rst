@@ -67,9 +67,9 @@ Package layout
    │   ├── py.typed              # PEP 561 typing marker
    │   ├── server.py             # ``launcher`` CLI entry point
    │   ├── common/               # Shared infrastructure
-   │   │   ├── base.py           # FluidsLeafMCP
+   │   │   ├── base.py           # FluentLeafMCP
    │   │   ├── backend.py        # Backend ABC
-   │   │   ├── config.py         # FLUIDS_MCP_* env vars
+   │   │   ├── config.py         # FLUENT_MCP_* env vars
    │   │   ├── network.py        # TLS and HTTP helpers
    │   │   └── validation.py     # AST sandbox
    │   └── solve/                # Fluent Solve MCP leaf

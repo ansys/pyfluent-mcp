@@ -32,9 +32,6 @@ class _RefusingBackend(PyFluentBackend):
     def prepare_execution_tree(self, tree, solver, namespace):
         return RunCodeResult(status="error", error_code="policy_blocked", message="refused")
 
-    def validate_write_target(self, path, value):
-        return {"status": "error", "error_code": "policy_blocked", "message": path}
-
 
 def test_prepare_execution_tree_can_refuse_execution():
     backend = _RefusingBackend()
@@ -43,19 +40,6 @@ def test_prepare_execution_tree_can_refuse_execution():
     result = asyncio.run(backend.run_code("x = 1"))
 
     assert result.error_code == "policy_blocked"
-
-
-def test_validate_write_target_rejects_dry_run_write():
-    backend = _RefusingBackend()
-    backend.adopt_session(_solver(), endpoint="pyfluent://test")
-
-    result = asyncio.run(backend.dry_run_write("setup.models.energy.enabled", True))
-
-    assert result == {
-        "status": "error",
-        "error_code": "policy_blocked",
-        "message": "setup.models.energy.enabled",
-    }
 
 
 def test_adopt_session_and_mark_disconnected():
@@ -160,9 +144,3 @@ def test_composite_exposes_its_execution_backend():
     inner = PyFluentBackend()
 
     assert SolveCompositeBackend(pyfluent_backend=inner).pyfluent_backend is inner
-
-
-def test_default_solve_surface_omits_unsupported_component_lifecycle():
-    from ansys.fluent.mcp.solve.mcp import SolveMCP
-
-    assert "manage_component" not in SolveMCP()._exposed

@@ -20,8 +20,7 @@ This module physically hosts the :class:`SolveMCP` class. The parent
 package ``ansys.fluent.mcp.solve`` re-exports the class so both
 import paths (``from ansys.fluent.mcp.solve import SolveMCP`` and
 ``from ansys.fluent.mcp.solve.mcp import SolveMCP``) resolve to the
-same class. This subpackage is the entire MCP-only surface. The
-agent loop, planner, and recipes are not part of this package.
+same class.
 
 This open-source leaf ships only the PyFluent backend. It always
 connects to PyFluent for code execution and live-model introspection.
@@ -40,19 +39,17 @@ from __future__ import annotations
 from typing import Any, Iterable, Optional
 
 from ansys.fluent.mcp.common.backend import Backend
-from ansys.fluent.mcp.common.base import FluidsLeafMCP
+from ansys.fluent.mcp.common.base import FluentLeafMCP
 from ansys.fluent.mcp.solve.backends.composite import SolveCompositeBackend
 
 
-class SolveMCP(FluidsLeafMCP):
+class SolveMCP(FluentLeafMCP):
     """Solve MCP leaf: Fluent solver live-context and execution tools."""
 
     leaf_name = "solve"
     default_backend_kind = "pyfluent"
-    component_label = "fluent"
 
-    #: Tools exposed when ``expose_tools`` is omitted. ``manage_component`` is
-    #: excluded because the bundled PyFluent backend has no managed component.
+    #: Tools exposed when ``expose_tools`` is omitted.
     DEFAULT_TOOLS: tuple[str, ...] = (
         "session_status",
         "connect",
@@ -125,14 +122,6 @@ class SolveMCP(FluidsLeafMCP):
         from ansys.fluent.mcp.solve.lib.domain_tools import get_solve_domain_tools
 
         self._register_domain_tools(get_solve_domain_tools())
-
-        # When an optional higher-level agent layer is installed and
-        # imported in this process, its module-level factory (registered
-        # on ``ansys.fluent.mcp.common.base``) has already attached its
-        # run-code observer via ``FluidsLeafMCP._attach_default_observers``.
-        # Standalone MCP installs leave the observer registry empty and
-        # behave as plain leaves — exactly the goal of the MCP/agent
-        # split. This package never imports or names that agent layer.
 
     def _register_resources(self) -> None:
         """Register the base resources plus native live-context resources.

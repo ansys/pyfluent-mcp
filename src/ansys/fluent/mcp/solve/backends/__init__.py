@@ -27,7 +27,6 @@
   Transcript scrapers that lift mesh-quality numbers out of Fluent
   console output.
 
-Backends are the data plane shared by every higher layer (MCP leaf,
-agent, gateway). They never know anything about LLMs, prompts, or
-recipes.
+Backends are the data plane under the MCP leaf. They never know
+anything about LLMs or prompts.
 """
