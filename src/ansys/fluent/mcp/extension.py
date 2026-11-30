@@ -111,14 +111,6 @@ EXTENSION_API: dict[str, tuple[str, ...]] = {
         "read_family_state",
         "resolve_fluent_launch_config",
     ),
-    "ansys.fluent.mcp.solve.catalog.help": ("cache_dir",),
-    "ansys.fluent.mcp.solve.catalog.index": ("ApiEntry", "ApiIndex"),
-    "ansys.fluent.mcp.solve.catalog.retriever": (
-        "LexicalApiRetriever",
-        "get_api_retriever_for_session",
-        "get_default_api_retriever",
-    ),
-    "ansys.fluent.mcp.solve.catalog.schema": ("load_settings_schema",),
     "ansys.fluent.mcp.solve.lib.compare_tools": (
         "collect_compare_snapshot",
         "compare_files",
@@ -158,7 +150,6 @@ EXTENSION_MEMBERS: dict[str, tuple[str, ...]] = {
     ),
     "ansys.fluent.mcp.solve.backends.pyfluent:PyFluentBackend": (
         "adopt_session",
-        "api_retriever",
         "discover_named_objects",
         "is_connected",
         "mark_disconnected",
