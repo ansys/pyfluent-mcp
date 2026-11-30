@@ -440,8 +440,8 @@ class SolveCompositeBackend(Backend):
         """Enumerate solver field / variable names for reports & post.
 
         Delegates to PyFluent; the base ``Backend`` returns ``None`` and would
-        otherwise strand the ``list_fields`` tool and any report-def / graphics
-        recipe that validates a ``field`` argument against it.
+        otherwise strand the ``list_fields`` tool and any caller that
+        validates a ``field`` argument against it.
 
         Parameters
         ----------

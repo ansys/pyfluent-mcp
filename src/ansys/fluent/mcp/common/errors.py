@@ -33,13 +33,13 @@ logger = logging.getLogger("ansys.fluent.mcp.errors")
 T = TypeVar("T")
 
 
-class FluidsMCPError(Exception):
+class FluentMCPError(Exception):
     """Base class for typed errors raised by leaves and backends."""
 
     error_code = "internal_error"
 
     def __init__(self, message: str, *, details: dict[str, Any] | None = None) -> None:
-        """Initialize the FluidsMCPError instance.
+        """Initialize the FluentMCPError instance.
 
         Parameters
         ----------
@@ -68,40 +68,44 @@ class FluidsMCPError(Exception):
         return TypedError(error_code=self.error_code, message=self.message, details=self.details)
 
 
-class BackendUnavailableError(FluidsMCPError):
+class BackendUnavailableError(FluentMCPError):
     """Raised when a backend call fails because the backend is unavailable."""
 
     error_code = "backend_unavailable"
 
 
-class NotConnectedError(FluidsMCPError):
+class NotConnectedError(FluentMCPError):
     """Raised when a backend call fails because the backend is not connected."""
 
     error_code = "not_connected"
 
 
-class InvalidArgumentsError(FluidsMCPError):
+class InvalidArgumentsError(FluentMCPError):
     """Raised when a backend call fails due to invalid arguments."""
 
     error_code = "invalid_arguments"
 
 
-class UpstreamError(FluidsMCPError):
+class UpstreamError(FluentMCPError):
     """Raised when a backend call fails due to an upstream error (for example, a network issue)."""
 
     error_code = "upstream_error"
 
 
-class DiscoveryError(FluidsMCPError):
+class DiscoveryError(FluentMCPError):
     """Raised when a backend discovery operation fails."""
 
     error_code = "discovery_error"
 
 
+#: Deprecated alias of :class:`FluentMCPError`, kept for existing integrations.
+FluidsMCPError = FluentMCPError
+
+
 def typed_guard(func: Callable[..., Awaitable[T]]) -> Callable[..., Awaitable[T | TypedError]]:
     """Wrap an async tool handler so unexpected exceptions become `TypedError`.
 
-    ``FluidsMCPError`` subclasses are converted to their typed form.
+    ``FluentMCPError`` subclasses are converted to their typed form.
     Anything else is logged and wrapped as `internal_error`.
 
     Parameters
@@ -133,7 +137,7 @@ def typed_guard(func: Callable[..., Awaitable[T]]) -> Callable[..., Awaitable[T 
         """
         try:
             return await func(*args, **kwargs)
-        except FluidsMCPError as exc:
+        except FluentMCPError as exc:
             logger.info("Typed error from %s: %s — %s", func.__name__, exc.error_code, exc.message)
             return exc.to_typed()
         except Exception:  # boundary

@@ -46,6 +46,7 @@ import types
 from typing import Any, Callable, Optional, cast
 
 from ansys.fluent.mcp.common.backend import Backend
+from ansys.fluent.mcp.common.config import env_value
 from ansys.fluent.mcp.common.errors import (
     BackendUnavailableError,
     InvalidArgumentsError,
@@ -242,7 +243,7 @@ def _looks_like_dead_channel(exc: BaseException) -> bool:
 # ``family.get_state()`` round-trip. Above this we fall back to
 # chunked reads so a 32K-member family doesn't materialise an
 # enormous dict (or hang Fluent's serializer). Tunable via
-# ``FLUIDS_MCP_BATCH_FAMILY_LIMIT`` (set to 0 to disable the cap
+# ``FLUENT_MCP_BATCH_FAMILY_LIMIT`` (set to 0 to disable the cap
 # entirely; default 5000 covers ~99% of real cases).
 def _batch_family_limit() -> int:
     """Return the configured limit for batched named-object reads.
@@ -252,7 +253,7 @@ def _batch_family_limit() -> int:
     int
         Configured integer limit used by the helper.
     """
-    raw = os.environ.get("FLUIDS_MCP_BATCH_FAMILY_LIMIT")
+    raw = env_value("BATCH_FAMILY_LIMIT")
     if not raw:
         return 5000
     try:
@@ -262,7 +263,7 @@ def _batch_family_limit() -> int:
     return max(0, v)
 
 
-def _read_family_state(family_node: Any) -> dict[str, Any]:
+def read_family_state(family_node: Any) -> dict[str, Any]:
     """Fetch ``{name: state_dict, ...}`` for a NamedObject family.
 
     Uses a single ``family_node.get_state()`` round-trip when the
@@ -330,6 +331,9 @@ def _read_family_state(family_node: Any) -> dict[str, Any]:
         if isinstance(inst_state, dict):
             out[str(nm)] = inst_state
     return out
+
+
+_read_family_state = read_family_state
 
 
 def _make_safe_import() -> Any:
@@ -452,11 +456,11 @@ def _is_forbidden_import_value(value: Any) -> bool:
 def _strict_validation_enabled() -> bool:
     """Return ``True`` when opt-in strict schema validation is enabled.
 
-    Set ``FLUIDS_MCP_STRICT_VALIDATION=1`` to promote near-match Fluent
+    Set ``FLUENT_MCP_STRICT_VALIDATION=1`` to promote near-match Fluent
     settings-path warnings to hard ``unknown_settings_path`` errors.
     Default off — near-matches stay warnings so clients can autocorrect.
     """
-    val = os.environ.get("FLUIDS_MCP_STRICT_VALIDATION")
+    val = env_value("STRICT_VALIDATION")
     return val is not None and val.strip().lower() in {"1", "true", "yes", "on"}
 
 
@@ -1241,8 +1245,8 @@ class PyFluentBackend(Backend):
             #     transcript signals (FPE, reverse-flow, temperature
             #     limit warnings) the settings API can't surface.
             #
-            # Earlier revisions gated this behind the
-            # ``FLUIDS_PYFLUENT_TRANSCRIPT`` env var to avoid stray
+            # Earlier revisions gated this behind an environment
+            # variable to avoid stray
             # ``fluent-*.trn`` artefacts; the gate was removed when
             # transcript-driven introspection moved from
             # opt-in-debugging to load-bearing-feature.
@@ -1530,10 +1534,11 @@ class PyFluentBackend(Backend):
         finally:
             target.unlink(missing_ok=True)
 
-    async def _read_locked(self, function):
+    async def run_read(self, function):
         """Run a read-only ``function`` under the session lock, sharing ``active?`` checks.
 
-        See :func:`introspection.shared_active_checks`; never use for code that
+        Extensions use this for live-session reads. See
+        :func:`introspection.shared_active_checks`; never use it for code that
         changes settings.
         """
 
@@ -1543,6 +1548,10 @@ class PyFluentBackend(Backend):
 
         async with self._lock:
             return await self._run_thread(read)
+
+    async def _read_locked(self, function):
+        """Compatibility alias for :meth:`run_read`."""
+        return await self.run_read(function)
 
     def _introspect(self, name: str, *args: Any, **kwargs: Any) -> Any:
         """Call introspection helper ``name`` on the live settings root.
@@ -2072,6 +2081,10 @@ class PyFluentBackend(Backend):
     ) -> dict[str, list[str]]:
         """Return ``{cellzone -> [adjacent_face_zone_names]}``.
 
+        Deprecated: adjacency analysis will be removed from this package.
+        Compose it from :meth:`settings_root`, :meth:`run_read` and
+        :func:`read_family_state` instead.
+
         Read-only. Implementation walks every BC family that exposes
         ``adjacent_cell_zone`` (wall, velocity_inlet, pressure_outlet,
         mass_flow_inlet, …) and inverts the mapping. Coupled-wall
@@ -2171,8 +2184,8 @@ class PyFluentBackend(Backend):
             # (one per instance just to read ``adjacent_cell_zone``),
             # call ``family_node.get_state()`` ONCE — PyFluent returns
             # ``{instance_name: {full_state_dict}, ...}`` for every
-            # member in a single round-trip. ``_read_family_state``
-            # caps the batch at ``FLUIDS_MCP_BATCH_FAMILY_LIMIT`` and
+            # member in a single round-trip. ``read_family_state``
+            # caps the batch at ``FLUENT_MCP_BATCH_FAMILY_LIMIT`` and
             # falls back to per-instance reads on outlier families
             # (32K+ members) so we never materialise a pathological
             # dict in one shot.
@@ -3578,15 +3591,11 @@ class PyFluentBackend(Backend):
         key: Optional[str] = None,
         index: Optional[int] = None,
     ) -> dict[str, Any]:
-        """Semantically preview a single write against LIVE state.
+        """Preview a single write against live state without changing it.
 
-        This is the PyFluent implementation of the ABC hook — it
-        answers "would ``<path> = value`` succeed right now?" without
-        mutating anything. The agent's :class:`PlanValidator` calls
-        this per step immediately before execution so an earlier
-        step's side-effect (a barrier flip, a phase rename) can flip
-        a downstream step from "fine" to "would-fail" and be caught
-        BEFORE the executor issues the write.
+        Deprecated: write previews are application policy and will be removed
+        from this package. Compose them from :meth:`settings_root`,
+        :meth:`validate_write_target` and :meth:`run_read` instead.
 
         Implementation notes
         --------------------
@@ -3599,9 +3608,8 @@ class PyFluentBackend(Backend):
           AND the collection is not user-creatable, the response
           reflects that.
         * ``set_state`` / ``multi_edit`` are checked against the
-          collection / group root only — the executor's own
-          descriptor precheck already flattens the payload leaves
-          and calls ``dry_run_write`` per leaf.
+          collection / group root only — callers that need per-leaf
+          checks flatten the payload and call this method per leaf.
         * When the backend is not connected, returns ``status="ok"``
           with a note (no live state to reason about).
         """

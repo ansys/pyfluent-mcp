@@ -36,7 +36,7 @@ Goals
   silent. The handler is only attached when an entry point explicitly
   calls :func:`init_session_logging`. (The gateway and the CLI both
   do.)
-* **Easy to disable**: Setting ``FLUIDS_MCP_DISABLE_SESSION_LOGS=1``
+* **Easy to disable**: Setting ``FLUENT_MCP_DISABLE_SESSION_LOGS=1``
   short-circuits the call. Safe in regulated environments where local
   log files must not be created.
 
@@ -47,7 +47,7 @@ Default base directory:
 * Windows: ``%APPDATA%\\Ansys\\v271\\fluent\\aisol``
 * macOS / Linux: ``~/.ansys/v271/fluent/aisol``
 
-Override with ``FLUIDS_MCP_SESSION_LOG_DIR=<path>``. (The path is used
+Override with ``FLUENT_MCP_SESSION_LOG_DIR=<path>``. (The path is used
 verbatim. The sessions still get their own subfolders inside it).
 
 Each session creates ``<base>/<session_id>/`` containing:
@@ -56,15 +56,11 @@ Each session creates ``<base>/<session_id>/`` containing:
   ``ansys.fluent.mcp.*`` module (plus any extra roots registered via
   :func:`register_log_root`) through Python's logging.
 * ``env.txt``: Snapshot of process environment variables relevant to the server
-  (``FLUIDS_*``, ``ANSYS_*``, ``AWP_ROOT*``, ``PYFLUENT_*``,
-  ``FLUENT_*``) plus Python/OS/PyFluent versions.
+  (``FLUENT_*``, ``ANSYS_*``, ``AWP_ROOT*``, ``PYFLUENT_*``, plus prefixes
+  registered via :func:`register_env_snapshot_prefix`) plus
+  Python/OS/PyFluent versions.
 * ``meta.json``: Small JSON file with session identifier, start time, log
   base, and gateway host/port (if known).
-
-The :class:`agent.loop.run_log.RunLogger` continues to write
-per-conversation JSONL files under ``<state_dir>/runs/`` exactly as
-before. The new session folder is for *cross-cutting* diagnostics,
-not per-conversation event streams.
 """
 
 from __future__ import annotations
@@ -79,6 +75,8 @@ import platform
 import sys
 from typing import Optional
 import uuid
+
+from ansys.fluent.mcp.common.config import ENV_PREFIX, env_value
 
 logger = logging.getLogger("ansys.fluent.mcp.session_logging")
 
@@ -103,14 +101,42 @@ _LATEST_LOG = "latest.log"
 # Env-var names. Keep these in sync with ``common/config.py`` allow-list.
 #
 # Logging is ON by default for entry points that call
-# :func:`init_session_logging` (the ``fluids-agent serve`` gateway).
-# Set ``FLUIDS_MCP_DISABLE_SESSION_LOGS=1`` to opt out (regulated
-# environments, sandboxed CI, etc.). ``FLUIDS_MCP_SESSION_LOGS=0`` is
-# also honored as a synonym for explicit disable.
-ENV_ENABLE = "FLUIDS_MCP_SESSION_LOGS"
-ENV_DISABLE = "FLUIDS_MCP_DISABLE_SESSION_LOGS"
-ENV_BASE_DIR = "FLUIDS_MCP_SESSION_LOG_DIR"
-ENV_LEVEL = "FLUIDS_MCP_SESSION_LOG_LEVEL"
+# :func:`init_session_logging`.
+# Set ``FLUENT_MCP_DISABLE_SESSION_LOGS=1`` to opt out (regulated
+# environments, sandboxed CI, etc.). ``FLUENT_MCP_SESSION_LOGS=0`` is
+# also honored as a synonym for explicit disable. The deprecated
+# ``FLUIDS_MCP_*`` spellings are still read (see ``common/config.py``).
+ENV_ENABLE = "FLUENT_MCP_SESSION_LOGS"
+ENV_DISABLE = "FLUENT_MCP_DISABLE_SESSION_LOGS"
+ENV_BASE_DIR = "FLUENT_MCP_SESSION_LOG_DIR"
+ENV_LEVEL = "FLUENT_MCP_SESSION_LOG_LEVEL"
+
+# Environment-variable prefixes captured in ``env.txt``; hosts add their own.
+_ENV_SNAPSHOT_PREFIXES: list[str] = ["FLUENT_", "PYFLUENT_", "ANSYS", "AWP_ROOT"]
+
+
+def register_env_snapshot_prefix(*prefixes: str) -> None:
+    """Capture environment variables with these prefixes in each session's ``env.txt``.
+
+    Parameters
+    ----------
+    prefixes : str
+        Variable-name prefixes, for example ``"MYHOST_"``.
+
+    Returns
+    -------
+    None
+        The function completes through its side effects.
+    """
+    for prefix in prefixes:
+        if prefix and prefix not in _ENV_SNAPSHOT_PREFIXES:
+            _ENV_SNAPSHOT_PREFIXES.append(prefix)
+
+
+def _read_env(name: str) -> Optional[str]:
+    """Read one of the ``ENV_*`` variables, honoring its deprecated spelling."""
+    return env_value(name.removeprefix(ENV_PREFIX))
+
 
 # Root loggers we attach the session handler to. ``ansys.fluent.mcp``
 # covers every module this package owns. An optional higher-level layer
@@ -358,7 +384,7 @@ def _truthy(name: str) -> bool:
     bool
         Boolean result of the operation.
     """
-    return os.environ.get(name, "").strip().lower() in {
+    return (_read_env(name) or "").strip().lower() in {
         "1",
         "true",
         "yes",
@@ -368,8 +394,8 @@ def _truthy(name: str) -> bool:
 
 def _is_disabled() -> bool:
     # Enabled by default. Explicit disable wins. We honor both
-    # ``FLUIDS_MCP_DISABLE_SESSION_LOGS=1`` and the falsy values of
-    # ``FLUIDS_MCP_SESSION_LOGS`` (``0`` / ``false`` / ``off``).
+    # ``FLUENT_MCP_DISABLE_SESSION_LOGS=1`` and the falsy values of
+    # ``FLUENT_MCP_SESSION_LOGS`` (``0`` / ``false`` / ``off``).
     """Return whether disabled.
 
     Returns
@@ -379,7 +405,7 @@ def _is_disabled() -> bool:
     """
     if _truthy(ENV_DISABLE):
         return True
-    raw = os.environ.get(ENV_ENABLE, "").strip().lower()
+    raw = (_read_env(ENV_ENABLE) or "").strip().lower()
     if raw in {"0", "false", "no", "off"}:
         return True
     return False
@@ -388,7 +414,7 @@ def _is_disabled() -> bool:
 def _resolve_base_dir() -> Path:
     """Pick the base directory for all session folders.
 
-    Override priority: ``FLUIDS_MCP_SESSION_LOG_DIR`` > APPDATA on
+    Override priority: ``FLUENT_MCP_SESSION_LOG_DIR`` > APPDATA on
     Windows > ``~/.ansys`` elsewhere.
 
     Returns
@@ -396,7 +422,7 @@ def _resolve_base_dir() -> Path:
     Path
         Result produced by the function.
     """
-    override = os.environ.get(ENV_BASE_DIR)
+    override = _read_env(ENV_BASE_DIR)
     if override:
         return Path(override).expanduser().resolve()
     if os.name == "nt":
@@ -426,7 +452,7 @@ def _resolve_level() -> int:
     int
         Configured integer limit used by the helper.
     """
-    raw = os.environ.get(ENV_LEVEL, "DEBUG").strip().upper()
+    raw = (_read_env(ENV_LEVEL) or "DEBUG").strip().upper()
     return getattr(logging, raw, logging.DEBUG)
 
 
@@ -438,7 +464,7 @@ def _gather_env_snapshot() -> str:
     str
         String result produced by the function.
     """
-    keep_prefixes = ("FLUIDS_", "ANSYS", "AWP_ROOT", "PYFLUENT_", "FLUENT_", "AALI_")
+    keep_prefixes = tuple(_ENV_SNAPSHOT_PREFIXES)
     redact_keys = ("API_KEY", "TOKEN", "SECRET", "PASSWORD")
     lines: list[str] = []
     lines.append(f"# Captured: {datetime.now(timezone.utc).isoformat()}")
@@ -571,7 +597,7 @@ def init_session_logging(
 
     # Optional: attach the same handler to a few well-known external
     # loggers so PyFluent / httpx output lands in the same file when
-    # the user sets FLUIDS_MCP_SESSION_LOG_LEVEL=DEBUG.
+    # the user sets FLUENT_MCP_SESSION_LOG_LEVEL=DEBUG.
     for ext_name in _OPTIONAL_DEBUG_LOGGERS:
         ext_logger = _ORIGINAL_GET_LOGGER(ext_name)
         # Don't change the external logger's level (avoid surprising
@@ -709,6 +735,7 @@ __all__ = [
     "get_latest_session_dir",
     "get_session_log_dir",
     "init_session_logging",
+    "register_env_snapshot_prefix",
     "register_log_root",
     "shutdown_session_logging",
 ]

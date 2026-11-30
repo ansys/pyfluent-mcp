@@ -137,15 +137,15 @@ to your VS Code MCP configuration:
 
 ## Configuration
 
-You configure the server through `FLUIDS_MCP_*` environment variables. Common variables are listed here:
+You configure the server through `FLUENT_MCP_*` environment variables. Common variables are listed here:
 
 | Variable | Effect |
 |----------|--------|
-| `FLUIDS_MCP_SETTINGS_JSON` | Override the bundled settings schema with an external file |
-| `FLUIDS_MCP_LOG_LEVEL` | Set the log level (default `INFO`) |
-| `FLUIDS_MCP_DISABLE_SESSION_LOGS` | Set to `1` to disable session logs |
-| `FLUIDS_MCP_STRICT_VALIDATION` | Set to `1` to turn near-match settings-path warnings into errors |
-| `FLUIDS_MCP_MAX_STATE_BYTES` | Cap on the size of each state value returned by context tools (default `5000`) |
+| `FLUENT_MCP_SETTINGS_JSON` | Override the bundled settings schema with an external file |
+| `FLUENT_MCP_LOG_LEVEL` | Set the log level (default `INFO`) |
+| `FLUENT_MCP_DISABLE_SESSION_LOGS` | Set to `1` to disable session logs |
+| `FLUENT_MCP_STRICT_VALIDATION` | Set to `1` to turn near-match settings-path warnings into errors |
+| `FLUENT_MCP_MAX_STATE_BYTES` | Cap on the size of each state value returned by context tools (default `5000`) |
 
 ## Host ownership and architecture boundaries
 

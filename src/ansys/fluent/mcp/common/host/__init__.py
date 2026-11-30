@@ -28,17 +28,17 @@ Generic MCP hosts (VS Code Copilot, Claude Desktop, Cursor) rely on:
 :class:`HostContract` applies all of this by wrapping each tool function at
 registration time. It uses only the standard library, so this package does not
 depend on the internals of the MCP server framework. Set
-``FLUIDS_MCP_HOST_CONTRACT=0`` to turn it off.
+``FLUENT_MCP_HOST_CONTRACT=0`` to turn it off.
 """
 
 from __future__ import annotations
 
 import functools
 import inspect
-import os
 import time
 from typing import Any, Callable
 
+from ansys.fluent.mcp.common.config import env_value
 from ansys.fluent.mcp.common.host.annotations import annotations_for
 from ansys.fluent.mcp.common.host.guidance import enrich_result, error_code_of, error_guidance
 from ansys.fluent.mcp.common.host.operations import CallCoordinator, call_key
@@ -50,7 +50,7 @@ from ansys.fluent.mcp.common.host.trace import (
     reset_trace_id,
 )
 
-HOST_CONTRACT_ENV = "FLUIDS_MCP_HOST_CONTRACT"
+HOST_CONTRACT_ENV = "FLUENT_MCP_HOST_CONTRACT"
 """Environment variable that turns the host contract off when set to ``0``."""
 
 
@@ -60,9 +60,9 @@ def host_contract_enabled() -> bool:
     Returns
     -------
     bool
-        ``False`` only when ``FLUIDS_MCP_HOST_CONTRACT`` is a falsy value.
+        ``False`` only when ``FLUENT_MCP_HOST_CONTRACT`` is a falsy value.
     """
-    raw = os.environ.get(HOST_CONTRACT_ENV, "1").strip().lower()
+    raw = (env_value("HOST_CONTRACT") or "1").strip().lower()
     return raw not in {"0", "false", "no", "off"}
 
 
