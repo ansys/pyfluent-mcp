@@ -78,7 +78,9 @@ def _env_int(name: str, default: int) -> int:
     return value if value > 0 else default
 
 
-_MAX_STATE_BYTES = _env_int("FLUIDS_MCP_MAX_STATE_BYTES", 5000)
+_MAX_STATE_BYTES = _env_int(
+    "FLUENT_MCP_MAX_STATE_BYTES", _env_int("FLUIDS_MCP_MAX_STATE_BYTES", 5000)
+)
 _MAX_INSTANCE_STATE_BYTES = 8000
 
 

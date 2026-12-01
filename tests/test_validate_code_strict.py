@@ -189,9 +189,9 @@ session.PartManagement.InputFileChanged(FilePath="x.pmdb")
 def test_strict_validation_env_helper(monkeypatch):
     from ansys.fluent.mcp.solve.backends.pyfluent import _strict_validation_enabled
 
-    monkeypatch.delenv("FLUIDS_MCP_STRICT_VALIDATION", raising=False)
+    monkeypatch.delenv("FLUENT_MCP_STRICT_VALIDATION", raising=False)
     assert _strict_validation_enabled() is False
-    monkeypatch.setenv("FLUIDS_MCP_STRICT_VALIDATION", "1")
+    monkeypatch.setenv("FLUENT_MCP_STRICT_VALIDATION", "1")
     assert _strict_validation_enabled() is True
-    monkeypatch.setenv("FLUIDS_MCP_STRICT_VALIDATION", "off")
+    monkeypatch.setenv("FLUENT_MCP_STRICT_VALIDATION", "off")
     assert _strict_validation_enabled() is False

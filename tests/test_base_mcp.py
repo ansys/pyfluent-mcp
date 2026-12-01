@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 from ansys.fluent.mcp.common import base
-from ansys.fluent.mcp.common.base import FluidsLeafMCP, select_named_objects_from_mapping
+from ansys.fluent.mcp.common.base import FluentLeafMCP, select_named_objects_from_mapping
 from ansys.fluent.mcp.common.domain_tools import DomainTool, DomainToolSpec
 from ansys.fluent.mcp.common.errors import NotConnectedError
 from ansys.fluent.mcp.common.models import ConnectResult, RunCodeResult, SessionStatus
@@ -53,7 +53,6 @@ class BaseFakeBackend:
         self.fail_run = fail_run
         self.summary_mode = summary_mode
         self.invalidated = 0
-        self.lifecycle = []
         self.run_code_snippets = []
 
     async def connect(self, **_kwargs):
@@ -196,54 +195,9 @@ class BaseFakeBackend:
         """
         return RunCodeResult(status="ok", stdout=code)
 
-    async def activate_component(self):
-        """Exercise the activate component test helper.
 
-        Returns
-        -------
-        None
-            The function completes through its side effects.
-        """
-        self.lifecycle.append("activate")
-        return {"action": "activate"}
-
-    async def deactivate_component(self):
-        """Exercise the deactivate component test helper.
-
-        Returns
-        -------
-        None
-            The function completes through its side effects.
-        """
-        self.lifecycle.append("deactivate")
-        return {"action": "deactivate"}
-
-    async def update_component(self):
-        """Update component.
-
-        Returns
-        -------
-        None
-            The function completes through its side effects.
-        """
-        self.lifecycle.append("update")
-        return {"action": "update"}
-
-    async def refresh_component(self):
-        """Exercise the refresh component test helper.
-
-        Returns
-        -------
-        None
-            The function completes through its side effects.
-        """
-        self.lifecycle.append("refresh")
-        return {"action": "refresh"}
-
-
-class BareLeaf(FluidsLeafMCP):
+class BareLeaf(FluentLeafMCP):
     leaf_name = "bare"
-    component_label = "component"
     default_backend_kind = "pyfluent"
 
 
@@ -513,14 +467,13 @@ def test_standalone_recovery_matches_standalone_connect_signature():
     backend = BaseFakeBackend(connected=False)
 
     async def scenario():
-        server = _server(backend, expose_tools=("run_code", "connect", "manage_component"))
+        server = _server(backend, expose_tools=("run_code", "connect"))
         payload = _structured(await server.call_tool("run_code", {"code": "__return__ = 1"}))
         assert payload["next_tool"] == "connect"
         # Standalone ``connect`` takes backend_kind / connect_kwargs, not product.
         assert payload["next_tool_args"] == {"backend_kind": "pyfluent"}
         assert "product" not in payload["next_tool_args"]
         assert "connect(backend_kind='pyfluent')" in payload["hint"]
-        assert "manage_component(action='activate')" in payload["hint"]
         # Following the instruction verbatim must succeed.
         reconnect = await server.call_tool(payload["next_tool"], payload["next_tool_args"])
         assert not _is_error(reconnect)
@@ -579,10 +532,10 @@ def test_recovery_uses_tool_owning_product_on_multi_product_server():
     class TwoProductLeaf(BareLeaf):
         leaf_name = "unified"
 
-        def _owning_product(self, tool_name):
+        def owning_product(self, tool_name):
             return "geometry" if tool_name == "get_selection" else "solve"
 
-        def _connect_recovery(self, product):
+        def connect_recovery(self, product):
             return {"next_tool": "connect", "next_tool_args": {"product": product}}
 
     backend = BaseFakeBackend(connected=False)
@@ -680,7 +633,6 @@ def test_base_tool_error_branches_and_report_actions(tmp_path):
                 "get_state",
                 "run_code",
                 "validate_code",
-                "manage_component",
                 "summarize_setup",
                 "simulation_report",
             ),
@@ -703,16 +655,6 @@ def test_base_tool_error_branches_and_report_actions(tmp_path):
         )
         assert _is_error(await server.call_tool("run_code", {"code": "  "}))
         assert _is_error(await server.call_tool("validate_code", {"code": ""}))
-        assert _is_error(await server.call_tool("manage_component", {"action": "restart"}))
-
-        assert _structured(
-            await server.call_tool("manage_component", {"action": "deactivate"})
-        ) == {"action": "deactivate"}
-        assert _structured(await server.call_tool("manage_component", {"action": "Update"})) == {
-            "action": "update"
-        }
-        assert backend.lifecycle == ["deactivate", "update"]
-
         assert _structured(await server.call_tool("summarize_setup", {})) == {
             "summary": "(no output)"
         }
@@ -851,7 +793,7 @@ def test_backend_selection_and_run_helpers(monkeypatch):
         The function completes through its side effects.
     """
 
-    class RunnableLeaf(FluidsLeafMCP):
+    class RunnableLeaf(FluentLeafMCP):
         leaf_name = "runnable"
         default_backend_kind = "pyfluent"
 

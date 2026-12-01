@@ -45,9 +45,9 @@ def test_load_config_reads_known_environment_values():
     """
     config = load_config(
         {
-            "FLUIDS_MCP_HTTP_TIMEOUT": "12.5",
-            "FLUIDS_MCP_VERIFY_TLS": "off",
-            "FLUIDS_MCP_LOG_LEVEL": "debug",
+            "FLUENT_MCP_HTTP_TIMEOUT": "12.5",
+            "FLUENT_MCP_VERIFY_TLS": "off",
+            "FLUENT_MCP_LOG_LEVEL": "debug",
         }
     )
 
@@ -65,10 +65,10 @@ def test_load_config_warns_for_unknown_configuration_variable():
     None
         The function completes through its side effects.
     """
-    config = load_config({"FLUIDS_MCP_QRDANT_URL": "typo"})
+    config = load_config({"FLUENT_MCP_QRDANT_URL": "typo"})
 
     assert len(config.warnings) == 1
-    assert "FLUIDS_MCP_QRDANT_URL" in config.warnings[0]
+    assert "FLUENT_MCP_QRDANT_URL" in config.warnings[0]
 
 
 def test_registered_env_vars_do_not_warn(monkeypatch):
@@ -76,38 +76,38 @@ def test_registered_env_vars_do_not_warn(monkeypatch):
     import ansys.fluent.mcp.common.config as config_module
 
     monkeypatch.setattr(config_module, "_REGISTERED_ENV_VARS", set())
-    assert "FLUIDS_MCP_HOST_ONLY_KNOB" not in config_module.known_env_vars()
+    assert "FLUENT_MCP_HOST_ONLY_KNOB" not in config_module.known_env_vars()
 
-    config_module.register_known_env_vars("FLUIDS_MCP_HOST_ONLY_KNOB", "")
-    config = load_config({"FLUIDS_MCP_HOST_ONLY_KNOB": "1", "FLUIDS_MCP_QRDANT_URL": "typo"})
+    config_module.register_known_env_vars("FLUENT_MCP_HOST_ONLY_KNOB", "")
+    config = load_config({"FLUENT_MCP_HOST_ONLY_KNOB": "1", "FLUENT_MCP_QRDANT_URL": "typo"})
 
-    assert "FLUIDS_MCP_HOST_ONLY_KNOB" in config_module.known_env_vars()
+    assert "FLUENT_MCP_HOST_ONLY_KNOB" in config_module.known_env_vars()
     assert "" not in config_module.known_env_vars()
     assert len(config.warnings) == 1
-    assert "FLUIDS_MCP_QRDANT_URL" in config.warnings[0]
+    assert "FLUENT_MCP_QRDANT_URL" in config.warnings[0]
 
 
 def test_load_config_warns_for_agent_owned_max_steps_variables():
     """Verify that agent-owned step caps are not pyfluent-mcp config."""
     config = load_config(
         {
-            "FLUIDS_MCP_LLM_MAX_STEPS": "4",
-            "FLUIDS_MCP_MAX_STEPS": "4",
+            "FLUENT_MCP_LLM_MAX_STEPS": "4",
+            "FLUENT_MCP_MAX_STEPS": "4",
         }
     )
 
     assert len(config.warnings) == 2
-    assert "FLUIDS_MCP_LLM_MAX_STEPS" in config.warnings[0]
-    assert "FLUIDS_MCP_MAX_STEPS" in config.warnings[1]
+    assert "FLUENT_MCP_LLM_MAX_STEPS" in config.warnings[0]
+    assert "FLUENT_MCP_MAX_STEPS" in config.warnings[1]
 
 
 @pytest.mark.parametrize(
     "name",
     [
-        "FLUIDS_MCP_SETTINGS_JSON",
-        "FLUIDS_MCP_BATCH_FAMILY_LIMIT",
-        "FLUIDS_MCP_STRICT_VALIDATION",
-        "FLUIDS_MCP_MAX_STATE_BYTES",
+        "FLUENT_MCP_SETTINGS_JSON",
+        "FLUENT_MCP_BATCH_FAMILY_LIMIT",
+        "FLUENT_MCP_STRICT_VALIDATION",
+        "FLUENT_MCP_MAX_STATE_BYTES",
     ],
 )
 def test_variables_read_by_the_package_are_known(name):
@@ -118,9 +118,9 @@ def test_variables_read_by_the_package_are_known(name):
 @pytest.mark.parametrize(
     ("env", "message"),
     [
-        ({"FLUIDS_MCP_VERIFY_TLS": "maybe"}, "valid boolean"),
-        ({"FLUIDS_MCP_HTTP_TIMEOUT": "0"}, "must be >"),
-        ({"FLUIDS_MCP_LOG_LEVEL": "trace"}, "must be one of"),
+        ({"FLUENT_MCP_VERIFY_TLS": "maybe"}, "valid boolean"),
+        ({"FLUENT_MCP_HTTP_TIMEOUT": "0"}, "must be >"),
+        ({"FLUENT_MCP_LOG_LEVEL": "trace"}, "must be one of"),
     ],
 )
 def test_load_config_rejects_invalid_values(env, message):
@@ -150,4 +150,4 @@ def test_validate_config_returns_loaded_config():
     None
         The function completes through its side effects.
     """
-    assert validate_config({"FLUIDS_MCP_HTTP_TIMEOUT": "2"}).http_timeout == 2.0
+    assert validate_config({"FLUENT_MCP_HTTP_TIMEOUT": "2"}).http_timeout == 2.0

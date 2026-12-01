@@ -94,7 +94,7 @@ Use this code for development or testing with local source code:
          "command": "./.venv/Scripts/python",
          "args": ["-m", "ansys.fluent.mcp"],
          "env": {
-           "FLUIDS_MCP_LOG_LEVEL": "DEBUG"
+           "FLUENT_MCP_LOG_LEVEL": "DEBUG"
          }
        }
      }
@@ -170,15 +170,15 @@ variables include:
 
    * - Variable
      - Purpose
-   * - ``FLUIDS_MCP_LOG_LEVEL``
+   * - ``FLUENT_MCP_LOG_LEVEL``
      - Server log level (default ``INFO``)
-   * - ``FLUIDS_MCP_HTTP_TIMEOUT``
+   * - ``FLUENT_MCP_HTTP_TIMEOUT``
      - Timeout for outbound HTTP operations
-   * - ``FLUIDS_MCP_CA_BUNDLE``
+   * - ``FLUENT_MCP_CA_BUNDLE``
      - Path to a PEM CA bundle for corporate or self-signed TLS environments
-   * - ``FLUIDS_MCP_VERIFY_TLS``
+   * - ``FLUENT_MCP_VERIFY_TLS``
      - Enable or disable TLS verification (default enabled)
-   * - ``FLUIDS_MCP_SETTINGS_JSON``
+   * - ``FLUENT_MCP_SETTINGS_JSON``
      - External file for overriding the bundled settings schema
 
 For the full list, see :doc:`../user_guide/configuration`.

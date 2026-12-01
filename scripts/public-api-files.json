@@ -24,6 +24,7 @@
   "common/text_match.py",
   "common/timings.py",
   "common/validation.py",
+  "extension.py",
   "server.py",
   "solve/__init__.py",
   "solve/backends/__init__.py",

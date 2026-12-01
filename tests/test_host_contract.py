@@ -62,7 +62,6 @@ def test_src_never_imports_the_mcp_framework_directly():
         ("get_state", True, False, True),
         ("connect", False, False, True),
         ("disconnect", False, True, True),
-        ("manage_fluent", False, True, True),
         ("run_code", False, True, False),
     ],
 )

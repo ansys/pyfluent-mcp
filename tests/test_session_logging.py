@@ -88,15 +88,19 @@ def test_env_snapshot_filters_and_redacts(monkeypatch):
     None
         The function completes through its side effects.
     """
-    monkeypatch.setenv("FLUIDS_VISIBLE", "value")
-    monkeypatch.setenv("FLUIDS_API_KEY", "abcdef")
+    monkeypatch.setattr(
+        session_logging, "_ENV_SNAPSHOT_PREFIXES", list(session_logging._ENV_SNAPSHOT_PREFIXES)
+    )
+    session_logging.register_env_snapshot_prefix("HOSTAPP_")
+    monkeypatch.setenv("HOSTAPP_VISIBLE", "value")
+    monkeypatch.setenv("HOSTAPP_API_KEY", "abcdef")
     monkeypatch.setenv("ANSYS_TOKEN", "secret-token")
     monkeypatch.setenv("UNRELATED_SECRET", "should-not-appear")
 
     snapshot = session_logging._gather_env_snapshot()
 
-    assert "FLUIDS_VISIBLE=value" in snapshot
-    assert "FLUIDS_API_KEY=<redacted len=6>" in snapshot
+    assert "HOSTAPP_VISIBLE=value" in snapshot
+    assert "HOSTAPP_API_KEY=<redacted len=6>" in snapshot
     assert "ANSYS_TOKEN=<redacted len=12>" in snapshot
     assert "UNRELATED_SECRET" not in snapshot
     assert "pyfluent:" in snapshot

@@ -16,17 +16,11 @@
 
 """Domain-tool registration framework.
 
-A *domain tool* is one that does pure backend/catalog/Fluent
-introspection work with no dependency on a plan builder, journal,
-learned constraints, or recipe registry. Every domain tool lives on an
-MCP leaf. When an optional higher-level agent layer is installed, it
-reaches these tools over the MCP wire (an MCP client pool), not by
-direct Python import. This package never imports that agent layer. The
-dependency direction is strictly one-way (agent → this package).
+A *domain tool* does pure backend, catalog or Fluent introspection work and
+keeps no conversation or planning state between calls. Every domain tool lives
+on an MCP leaf; clients reach it over the MCP wire.
 
-The contract is intentionally small so that migrating a handler from
-the agent layer is a mechanical rewrite. A domain tool is a
-**typed** async function with the signature::
+A domain tool is a **typed** async function with the signature::
 
     async def my_tool_impl(
         backend: Backend,
@@ -42,7 +36,7 @@ It is paired with a name, description, and (optional) live-session flag::
         handler=my_tool_impl,
     )
 
-The leaf calls :func:`FluidsLeafMCP._register_domain_tools` with a
+The leaf calls :func:`FluentLeafMCP._register_domain_tools` with a
 list of these. The helper synthesizes a wrapper whose
 ``inspect.Signature`` mirrors the handler minus the ``backend``
 parameter so FastMCP can extract the JSON input schema from the
@@ -51,10 +45,8 @@ sync with the handler signature.
 
 The handler receives the leaf's active
 :class:`ansys.fluent.mcp.common.backend.Backend` plus the validated
-keyword arguments. There is no loop state, no journal, no plan
-builder. A tool that needs the plan builder, journal, or recipe
-registry is **agent-only** by definition and lives in the optional
-agent layer instead, not in this package.
+keyword arguments and nothing else. Tools that need application state
+belong to the embedding application, not to this package.
 """
 
 from __future__ import annotations
@@ -88,12 +80,8 @@ class DomainToolSpec:
     payload that can't be expressed cleanly with Python type
     hints.
 
-    Note (architecture boundary): This package never builds an
-    agent-side spec object. That would require importing the optional
-    higher-level agent layer, which is forbidden. (Dependency direction
-    is agent → this package, never the reverse). The agent layer, when
-    installed, constructs its own spec from this descriptor plus
-    :func:`schema_from_signature`.
+    Embedding applications that keep their own tool registry can build
+    their spec from this descriptor plus :func:`schema_from_signature`.
     """
 
     name: str
@@ -107,7 +95,7 @@ class DomainTool:
 
     Instances of this dataclass live in each leaf's
     ``products/<leaf>/lib/domain_tools.py`` module and are passed
-    to :meth:`FluidsLeafMCP._register_domain_tools` during the
+    to :meth:`FluentLeafMCP._register_domain_tools` during the
     leaf's ``_register_tools()`` override.
     """
 
