@@ -9,6 +9,42 @@ This section contains the release notes for PyFluent-MCP.
 
 .. towncrier release notes start
 
+`0.11.0 <https://github.com/ansys/pyfluent-mcp/releases/tag/v0.11.0>`_ - November 30, 2026
+==========================================================================================
+
+.. tab-set::
+
+
+  .. tab-item:: Breaking
+
+    .. list-table::
+        :header-rows: 0
+        :widths: auto
+
+        * - Remove application lifecycle and write-preview hooks
+          - `#128 <https://github.com/ansys/pyfluent-mcp/pull/128>`_, `#129 <https://github.com/ansys/pyfluent-mcp/pull/129>`_
+
+
+  .. tab-item:: Maintenance
+
+    .. list-table::
+        :header-rows: 0
+        :widths: auto
+
+        * - Update CHANGELOG for v0.10.0
+          - `#125 <https://github.com/ansys/pyfluent-mcp/pull/125>`_
+
+
+  .. tab-item:: Miscellaneous
+
+    .. list-table::
+        :header-rows: 0
+        :widths: auto
+
+        * - Declare a host-neutral extension API
+          - `#127 <https://github.com/ansys/pyfluent-mcp/pull/127>`_
+
+
 `0.10.0 <https://github.com/ansys/pyfluent-mcp/releases/tag/v0.10.0>`_ - November 25, 2026
 ==========================================================================================
 
