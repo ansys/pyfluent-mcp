@@ -33,6 +33,7 @@ import importlib.metadata as importlib_metadata
 
 from ansys.fluent.mcp.common.config import (
     ConfigError,
+    FluentMCPConfig,
     FluidsMCPConfig,
     load_config,
     validate_config,
@@ -40,6 +41,7 @@ from ansys.fluent.mcp.common.config import (
 from ansys.fluent.mcp.common.errors import (
     BackendUnavailableError,
     DiscoveryError,
+    FluentMCPError,
     FluidsMCPError,
     InvalidArgumentsError,
     NotConnectedError,
@@ -58,12 +60,15 @@ __all__ = [
     "RunCodeResult",
     "BackendUnavailableError",
     "DiscoveryError",
-    "FluidsMCPError",
+    "FluentMCPError",
     "InvalidArgumentsError",
     "NotConnectedError",
     "UpstreamError",
     "ConfigError",
-    "FluidsMCPConfig",
+    "FluentMCPConfig",
     "load_config",
     "validate_config",
+    # Deprecated aliases of FluentMCPError / FluentMCPConfig.
+    "FluidsMCPError",
+    "FluidsMCPConfig",
 ]

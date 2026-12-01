@@ -14,7 +14,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Base MCP server for a Fluids leaf (geometry/mesh/solve/post).
+"""Base MCP server for a Fluent leaf.
 
 A leaf:
 
@@ -65,20 +65,16 @@ logger = logging.getLogger("ansys.fluent.mcp.base")
 
 
 # Module-level registry of factories that contribute default ``run_code``
-# observers to every :class:`FluidsLeafMCP` constructed in this process.
+# observers to every :class:`FluentLeafMCP` constructed in this process.
 #
 # Each factory is a zero-arg callable returning either an observer (any
 # callable accepting ``code=``/``result=``/``error=`` kwargs) or ``None``
 # to skip. Factories are invoked once per leaf during ``__init__`` and any
 # returned observer is registered via ``register_run_code_observer``.
 #
-# This is the inversion that lets an optional higher-level agent layer
-# attach its learning observer to MCP leaves without the leaves importing
-# any agent code. That agent layer (when installed) registers a factory
-# at import time. Standalone MCP installs leave the list empty and the
-# observer is simply never attached — exactly the desired behavior. The
-# dependency direction is strictly one-way: this package never imports
-# or names the agent layer.
+# This lets an embedding application attach its own observer to every
+# server without this package importing that application. Standalone
+# installs leave the list empty and no observer is attached.
 _OBSERVER_FACTORIES: list[Callable[[], Optional[Callable[..., Any]]]] = []
 
 
@@ -87,11 +83,10 @@ def register_run_code_observer_factory(
 ) -> None:
     """Register a factory that produces a default ``run_code`` observer.
 
-    The factory is called when each :class:`FluidsLeafMCP` is
+    The factory is called when each :class:`FluentLeafMCP` is
     constructed. A returned observer is registered via
-    ``register_run_code_observer``; a ``None`` return is a no-op. Used
-    by the agent layer to wire its learning observer into MCP leaves
-    without coupling the MCP layer to agent imports.
+    ``register_run_code_observer``; a ``None`` return is a no-op.
+    Registering the same factory again has no effect.
 
     Parameters
     ----------
@@ -105,7 +100,8 @@ def register_run_code_observer_factory(
     """
     if not callable(factory):
         raise TypeError("factory must be callable")
-    _OBSERVER_FACTORIES.append(factory)
+    if factory not in _OBSERVER_FACTORIES:
+        _OBSERVER_FACTORIES.append(factory)
 
 
 # Default tool catalog — leaves cherry-pick the ones they want to expose.
@@ -124,13 +120,9 @@ ALL_TOOLS = (
     "run_code",
     "validate_code",
     "screenshot",
-    "manage_component",
     "summarize_setup",
     "simulation_report",
 )
-
-#: Leaf names that correspond to a single product.
-_PRODUCT_LEAVES = frozenset({"solve", "geometry", "mesh", "post"})
 
 
 def _solver_files(backend: Any) -> Any:
@@ -188,8 +180,8 @@ def _preload_native_extensions() -> None:
         pass
 
 
-class FluidsLeafMCP(PyAnsysBaseMCP):
-    """Base server class for a single Fluids MCP leaf."""
+class FluentLeafMCP(PyAnsysBaseMCP):
+    """Base MCP server class that exposes one or more :class:`Backend` instances."""
 
     def run(
         self, transport: str = "stdio", host: str | None = None, port: int | None = None
@@ -222,14 +214,9 @@ class FluidsLeafMCP(PyAnsysBaseMCP):
             return
         parent_run(transport="http", host=host or "127.0.0.1", port=port or 8000)
 
-    leaf_name: str = "fluids"
+    leaf_name: str = "fluent"
     default_backend_kind: Optional[str] = None
     cache_ttl_seconds: float = 30.0
-
-    #: Short label used to name component lifecycle tools.
-    #: Each leaf sets this to match its managed component:
-    #: ``"prepare"`` (geometry), ``"mesh"`` (Prime), ``"fluent"`` (Fluent).
-    component_label: str = ""
 
     #: Apply the host contract (trace ids, timeout-safe long operations,
     #: error guidance) to every registered tool. Subclasses that apply their
@@ -244,7 +231,7 @@ class FluidsLeafMCP(PyAnsysBaseMCP):
         name: Optional[str] = None,
         **fastmcp_kwargs: Any,
     ) -> None:
-        """Initialize the FluidsLeafMCP instance.
+        """Initialize the FluentLeafMCP instance.
 
         Parameters
         ----------
@@ -484,8 +471,6 @@ class FluidsLeafMCP(PyAnsysBaseMCP):
             self._tool_validate_code()
         if "screenshot" in self._exposed:
             self._tool_screenshot()
-        if "manage_component" in self._exposed:
-            self._tool_manage_component()
         if "summarize_setup" in self._exposed:
             self._tool_summarize_setup()
         if "simulation_report" in self._exposed:
@@ -506,7 +491,7 @@ class FluidsLeafMCP(PyAnsysBaseMCP):
 
         Domain tools are intentionally outside the ``ALL_TOOLS`` /
         ``expose_tools`` filter machinery, which curates the general
-        leaf surface (screenshot, manage_component, ``run_code``,
+        leaf surface (screenshot, ``run_code``,
         ``validate_code``, …).
 
         Parameters
@@ -565,7 +550,7 @@ class FluidsLeafMCP(PyAnsysBaseMCP):
         setting ``attach_if_running_is_passive = True``. Without that
         declaration no attach is attempted and the tool reports
         ``not_connected``, leaving the mutating step to an explicit
-        ``connect`` / ``manage_*`` call.
+        ``connect`` call.
 
         Parameters
         ----------
@@ -599,13 +584,17 @@ class FluidsLeafMCP(PyAnsysBaseMCP):
 
     # ---- not-connected recovery guidance ------------------------------
 
-    def _owning_product(self, tool_name: str) -> Optional[str]:
+    @property
+    def exposed_tools(self) -> frozenset[str]:
+        """Names of the tools this server was asked to expose."""
+        return frozenset(self._exposed)
+
+    def owning_product(self, tool_name: str) -> Optional[str]:
         """Return the product that owns ``tool_name`` on this server.
 
-        A product leaf owns all of its tools. A multi-product server
-        (for example a unified server routing tools to per-product
-        backends) must override this so recovery guidance names the
-        tool's real product rather than a default.
+        A single-product server owns all of its tools and reports its
+        ``leaf_name``. A server that routes tools to several backends must
+        override this so recovery guidance names the tool's real owner.
 
         Parameters
         ----------
@@ -615,13 +604,12 @@ class FluidsLeafMCP(PyAnsysBaseMCP):
         Returns
         -------
         Optional[str]
-            ``solve`` / ``geometry`` / ``mesh`` / ``post``, or ``None`` when
-            this server cannot tell.
+            The owning product name, or ``None`` when this server cannot tell.
         """
         del tool_name
-        return self.leaf_name if self.leaf_name in _PRODUCT_LEAVES else None
+        return self.leaf_name or None
 
-    def _connect_recovery(self, product: Optional[str]) -> dict[str, Any]:
+    def connect_recovery(self, product: Optional[str]) -> dict[str, Any]:
         """Return the reconnect instruction valid for THIS server's ``connect``.
 
         The base ``connect`` tool accepts ``backend_kind`` and
@@ -654,28 +642,25 @@ class FluidsLeafMCP(PyAnsysBaseMCP):
             "next_tool_choices": [{"backend_kind": k} for k in self._backends],
         }
 
-    def _activate_recovery(self, product: Optional[str]) -> dict[str, Any]:
-        """Return the component-activation instruction valid for THIS server.
+    def extra_recovery(self, product: Optional[str]) -> dict[str, Any]:
+        """Return extra recovery fields for a ``not_connected`` result.
 
-        Mirrors :meth:`_tool_manage_component`, which registers
-        ``manage_<label>`` with a single ``action`` argument.
+        Extension point for embedding applications that need another step
+        before a reconnect works (for example starting the solver in their own
+        environment). Return ``{}`` when there is none.
 
         Parameters
         ----------
         product : Optional[str]
-            Product that owns the failing tool (unused by the base leaf).
+            Value returned by :meth:`owning_product` for the failing tool.
 
         Returns
         -------
         dict[str, Any]
-            ``activate_tool`` / ``activate_args``, or an empty dict when the
-            server exposes no lifecycle tool.
+            Extra keyword fields for the ``not_connected`` payload.
         """
         del product
-        if "manage_component" not in self._exposed:
-            return {}
-        label = self.component_label or self.leaf_name
-        return {"activate_tool": f"manage_{label}", "activate_args": {"action": "activate"}}
+        return {}
 
     def _not_connected(self, tool_name: str, *, reason: Optional[str] = None) -> dict[str, Any]:
         """Build the ``not_connected`` result with recovery valid on this server.
@@ -692,13 +677,13 @@ class FluidsLeafMCP(PyAnsysBaseMCP):
         dict[str, Any]
             Canonical ``not_connected`` payload.
         """
-        product = self._owning_product(tool_name)
+        product = self.owning_product(tool_name)
         return not_connected_payload(
             tool=tool_name,
             product=product,
             reason=reason,
-            **self._connect_recovery(product),
-            **self._activate_recovery(product),
+            **self.connect_recovery(product),
+            **self.extra_recovery(product),
         )
 
     def _register_one_domain_tool(self, tool: "Any") -> None:
@@ -933,27 +918,6 @@ class FluidsLeafMCP(PyAnsysBaseMCP):
             ),
             "tools": ["screenshot"],
         },
-        "error-handling": {
-            "description": ("Tools for diagnosing and remediating product-specific errors."),
-            "skill": (
-                "Use error_remediation when a product workflow returns a "
-                "structured failure that needs a recovery recommendation."
-            ),
-            "tools": ["error_remediation"],
-        },
-        "component-lifecycle": {
-            "description": (
-                "Tools for activating, deactivating, updating, and "
-                "refreshing solver/component instances in managed backend."
-            ),
-            "skill": (
-                "Use manage_component with action='activate' to start "
-                "a solver component. Use action='deactivate' to cleanly "
-                "stop it. Use action='update' to apply pending config "
-                "changes. Use action='refresh' to force a state reload."
-            ),
-            "tools": ["manage_component"],
-        },
         "reports": {
             "description": (
                 "Tools for generating simulation reports and retrieving setup summaries from the solver."  # noqa: E501
@@ -971,6 +935,19 @@ class FluidsLeafMCP(PyAnsysBaseMCP):
         },
     }
 
+    def toolset_catalogue(self) -> dict[str, dict[str, Any]]:
+        """Return the toolset catalog used by :meth:`build_toolsets`.
+
+        Subclasses that register extra tools override this and merge their
+        own groups into ``super().toolset_catalogue()``.
+
+        Returns
+        -------
+        dict[str, dict[str, Any]]
+            Toolset name to ``description`` / ``skill`` / ``tools``.
+        """
+        return dict(self._TOOLSET_CATALOGUE)
+
     def build_toolsets(self) -> list[dict[str, Any]]:
         """Build toolset definitions filtered to the tools this leaf exposes.
 
@@ -983,9 +960,10 @@ class FluidsLeafMCP(PyAnsysBaseMCP):
             Mapping containing the operation result.
         """
         result: list[dict[str, Any]] = []
-        for name, defn in self._TOOLSET_CATALOGUE.items():
+        exposed = self.exposed_tools
+        for name, defn in self.toolset_catalogue().items():
             # Only include tools that are actually exposed by this leaf.
-            active_tools = [t for t in defn["tools"] if t in self._exposed]
+            active_tools = [t for t in defn["tools"] if t in exposed]
             if not active_tools:
                 continue
             result.append(
@@ -1109,7 +1087,7 @@ class FluidsLeafMCP(PyAnsysBaseMCP):
         )
         @typed_guard
         async def disconnect() -> dict[str, Any]:
-            """Close resources for the FluidsLeafMCP object.
+            """Close resources for the FluentLeafMCP object.
 
             Returns
             -------
@@ -1381,7 +1359,7 @@ class FluidsLeafMCP(PyAnsysBaseMCP):
             name="get_state",
             description=(
                 "Return the current state of the requested settings paths. "
-                "If `paths` is omitted, returns the global Fluids state summary. "
+                "If `paths` is omitted, returns the global Fluent state summary. "
                 "FAST PATH: pass `key` together with a single collection path "
                 "in `paths` (e.g. paths=['setup.boundary_conditions.wall'], "
                 "key='outer-wall') to fetch JUST that one named-object slice "
@@ -1697,58 +1675,6 @@ class FluidsLeafMCP(PyAnsysBaseMCP):
                 raise InvalidArgumentsError("code must be a non-empty string")
             return await self.backend.validate_code(code)
 
-    # ---- component lifecycle -----------------------------------------
-
-    def _tool_manage_component(self) -> None:
-        """Register the ``manage_component`` MCP tool.
-
-        Returns
-        -------
-        None
-            The function completes through its side effects.
-        """
-        label = self.component_label or self.leaf_name
-
-        @self.tool(
-            name=f"manage_{label}",
-            description=(
-                f"Manage the {label} component lifecycle in managed backend. "
-                "Actions:\n"
-                f"  • activate — start or resume the {label} component.\n"
-                f"  • deactivate — cleanly stop {label} and free resources.\n"
-                f"  • update — apply pending configuration changes.\n"
-                f"  • refresh — force reload state from the server.\n"
-                "Returns a status dict."
-            ),
-        )
-        @typed_guard
-        async def manage_component(action: str) -> dict[str, Any]:
-            """Apply a component management action.
-
-            Parameters
-            ----------
-            action : str
-                Action name requested by the caller.
-
-            Returns
-            -------
-            dict[str, Any]
-                Mapping containing the operation result.
-            """
-            action = (action or "").strip().lower()
-            if action == "activate":
-                return await self.backend.activate_component()
-            elif action == "deactivate":
-                return await self.backend.deactivate_component()
-            elif action == "update":
-                return await self.backend.update_component()
-            elif action == "refresh":
-                return await self.backend.refresh_component()
-            else:
-                raise InvalidArgumentsError(
-                    f"invalid action {action!r}; use 'activate', 'deactivate', 'update', or 'refresh'"  # noqa: E501
-                )
-
     # ---- visuals ------------------------------------------------------
 
     def _tool_screenshot(self) -> None:
@@ -1985,7 +1911,11 @@ class FluidsLeafMCP(PyAnsysBaseMCP):
             }
 
 
+#: Deprecated alias of :class:`FluentLeafMCP`, kept for existing integrations.
+FluidsLeafMCP = FluentLeafMCP
+
 __all__ = [
+    "FluentLeafMCP",
     "FluidsLeafMCP",
     "ALL_TOOLS",
     "BackendUnavailableError",

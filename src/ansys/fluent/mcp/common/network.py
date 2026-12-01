@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import os
 
+from ansys.fluent.mcp.common.config import env_value
+
 
 def env_flag(name: str, *, default: bool = False) -> bool:
     """Return a normalized boolean environment flag."""
@@ -33,11 +35,12 @@ def env_flag(name: str, *, default: bool = False) -> bool:
 def resolve_tls_verify(env: dict[str, str] | None = None) -> bool | str:
     """Resolve TLS verification configuration from environment."""
     src = env or os.environ
-    if src.get("FLUIDS_MCP_CA_BUNDLE"):
-        return src["FLUIDS_MCP_CA_BUNDLE"]
+    ca_bundle = env_value("CA_BUNDLE", src)
+    if ca_bundle:
+        return ca_bundle
     if src.get("SSL_CERT_FILE"):
         return src["SSL_CERT_FILE"]
     if src.get("REQUESTS_CA_BUNDLE"):
         return src["REQUESTS_CA_BUNDLE"]
-    verify_tls = (src.get("FLUIDS_MCP_VERIFY_TLS") or "true").strip().lower()
+    verify_tls = (env_value("VERIFY_TLS", src) or "true").strip().lower()
     return verify_tls not in {"0", "false", "off", "no"}

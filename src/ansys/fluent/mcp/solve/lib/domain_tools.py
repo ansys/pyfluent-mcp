@@ -16,10 +16,8 @@
 
 """Solve-leaf domain tools (canonical catalog).
 
-A *domain tool* is a stateless backend/catalog operation that has
-no dependency on a plan builder, journal, learned constraints, or
-recipe registry. (Those belong to the higher-level agent product that
-consumes this leaf over MCP, not here.)
+A *domain tool* is a stateless backend/catalog operation over the
+connected Fluent session.
 
 Each entry is a typed async function plus a name/description::
 
@@ -37,7 +35,7 @@ The handler signature looks like this::
         arg2: T2 | None = None,
     ) -> dict[str, Any]: ...
 
-:meth:`FluidsLeafMCP._register_one_domain_tool` synthesizes a wrapper
+:meth:`FluentLeafMCP._register_one_domain_tool` synthesizes a wrapper
 whose ``inspect.Signature`` mirrors the handler minus the leading
 ``backend`` parameter so that FastMCP can extract the JSON input schema
 from the wrapper.
@@ -62,12 +60,6 @@ from ansys.fluent.mcp.solve.lib.schema_probe_tools import (
     get_allowed_values_impl,
     probe_path_impl,
 )
-
-# NOTE: The engineering reference / correlation tools (lookup_wall_roughness,
-# lookup_emissivity, compute_porous_media, compute_htc) encapsulate
-# engineering *business logic* and live entirely in the optional
-# higher-level agent layer, so the public MCP leaf does not expose them.
-# Do NOT add them here.
 
 _MESH_QUALITY_DESCRIPTION = (
     "Return live mesh quality metrics (skewness, orthogonal quality, "
@@ -143,8 +135,7 @@ _DESCRIBE_PATH_DESCRIPTION = (
     "``describe_named_object_template`` / ``get_command_arguments`` "
     "when the path is a NamedObject collection or a Command) probes "
     "into a single ``PathDescriptor`` per path — one round-trip on "
-    "the wire, one shape on the wire, ready to feed the "
-    "recipe / validator grounder without stitching four different "
+    "the wire, one shape on the wire, without stitching four different "
     "envelopes together. Every field defaults to ``null`` (meaning "
     "'unknown / unavailable'); an empty ``allowed_values`` list "
     "carries 'the backend explicitly reports no allowed values', "
@@ -173,7 +164,7 @@ _COMPARE_FILES_DESCRIPTION = (
 def get_solve_domain_tools() -> list[DomainTool]:
     """Return the canonical solve-leaf domain-tool catalog.
 
-    The :meth:`FluidsLeafMCP._register_domain_tools` helper consumes
+    The :meth:`FluentLeafMCP._register_domain_tools` helper consumes
     this list and binds each entry to ``self.tool`` with a
     signature-preserving wrapper.
 

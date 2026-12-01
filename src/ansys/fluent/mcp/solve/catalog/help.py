@@ -53,11 +53,12 @@ import hashlib
 from importlib import metadata
 import json
 import logging
-import os
 from pathlib import Path
 import re
 import threading
 from typing import Optional
+
+from ansys.fluent.mcp.common.config import env_value
 
 logger = logging.getLogger("ansys.fluent.mcp.api_help")
 
@@ -81,7 +82,7 @@ def cache_dir() -> Path:
 
     The shared user-cache directory for the help map and any cache an
     embedding application wants co-located. Overridable via
-    ``FLUIDS_MCP_CACHE_DIR`` for tests and sandboxes that should not
+    ``FLUENT_MCP_CACHE_DIR`` for tests and sandboxes that should not
     write to ``$HOME``.
 
     Returns
@@ -89,7 +90,7 @@ def cache_dir() -> Path:
     Path
         Result produced by the function.
     """
-    override = os.environ.get("FLUIDS_MCP_CACHE_DIR")
+    override = env_value("CACHE_DIR")
     if override:
         base = Path(override)
     else:

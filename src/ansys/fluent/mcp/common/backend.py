@@ -17,9 +17,8 @@
 """Backend abstraction.
 
 Every leaf has one or more backends. A backend is the thing that actually
-talks to a Fluids product (Fluent solver, Fluent meshing, Discovery, Prime,
-or the managed backend service). Tools are MCP-client-facing; backends are
-implementation-facing.
+talks to a solver session (for example a PyFluent solver session).
+Tools are MCP-client-facing; backends are implementation-facing.
 
 A backend implements only the operations its product supports. Unsupported
 operations raise `BackendUnavailableError` so the typed-error guard converts them
@@ -471,52 +470,6 @@ class Backend(ABC):
         """
         raise BackendUnavailableError(f"{self.label} does not expose targeted context.")
 
-    async def mesh_adjacency_probe(
-        self,
-        cellzones: list[str],
-        *,
-        bc_filter: tuple[str, ...] | None = None,
-    ) -> dict[str, list[str]]:
-        """Return ``{cellzone -> [adjacent_face_zone_names]}``.
-
-        Implementations walk every BC family that exposes
-        ``adjacent_cell_zone`` (wall, velocity_inlet, pressure_outlet,
-        mass_flow_inlet, …) and invert the mapping. Coupled-wall
-        ``shadow_face_zone`` entries are added to BOTH sides so
-        cellzone↔cellzone neighbour queries (set-intersection on
-        shared face names) find CHT solid–fluid pairs.
-
-        ``bc_filter`` restricts the walk to the listed BC families
-        (e.g. ``("wall",)`` to answer "walls adjacent to X",
-        ``("velocity_inlet", "pressure_inlet")`` for inlets, ...).
-        ``None`` (default) walks every supported family. The shadow
-        traversal only contributes when ``"wall"`` is in scope (or
-        the filter is None) — interior families have no shadow
-        concept.
-
-        Limitation: interior face zones are not enumerated — they are
-        gated INACTIVE on ``boundary_conditions.interior[*]`` and the
-        ``mesh.adjacency`` Command's argument-binding side-channel is
-        broken on Fluent ≥ 27.1. Callers needing interior coverage
-        must supplement with ``run_code``.
-
-        Backends without a live solver session must raise
-        :class:`BackendUnavailableError`.
-
-        Parameters
-        ----------
-        cellzones : list[str]
-            Cell zone names used for the mesh adjacency query.
-        bc_filter : tuple[str, ...] | None
-            Boundary-condition filter used to limit the probe.
-
-        Returns
-        -------
-        dict[str, list[str]]
-            Mapping containing the operation result.
-        """
-        raise BackendUnavailableError(f"{self.label} does not expose mesh adjacency.")
-
     async def find_api(
         self,
         query: str,
@@ -610,65 +563,6 @@ class Backend(ABC):
 
         return validate_python_source(code)
 
-    async def dry_run_write(
-        self,
-        path: str,
-        value: Any,
-        *,
-        kind: str = "set",
-        key: str | None = None,
-        index: int | None = None,
-    ) -> dict[str, Any]:
-        """Semantically validate a single write against LIVE state.
-
-        This is the JIT (just-in-time) semantic check the agent's
-        :class:`PlanValidator` calls immediately before each step
-        executes. It answers, for a specific ``(path, value)`` pair:
-
-        * Does the path exist and is it active in the CURRENT
-          solver mode?
-        * Is ``value`` acceptable for that path's type / allowed
-          values under the CURRENT state?
-        * Would the write raise the same error the executor would
-          raise if applied right now?
-
-        Unlike :meth:`validate_code`, which is a STATIC AST pass
-        against a code string, ``dry_run_write`` reasons about live
-        state: the same value can be valid at plan-authoring time
-        and invalid five steps later after a barrier flip. Backends
-        with a live session should override this to query the solver
-        directly; the ABC's default returns ``{"status": "ok"}`` so
-        callers treat unsupported backends as "no additional
-        objection" rather than as an error.
-
-        Parameters
-        ----------
-        path:
-            Dotted settings-tree path (e.g. ``setup.models.viscous.model``).
-        value:
-            The value the caller intends to write. Scalar for ``kind="set"``,
-            a partial-state dict for ``kind="set_state" / "set_named"``.
-        kind:
-            One of ``"set"``, ``"set_named"``, ``"set_list_item"``,
-            ``"set_state"``, ``"multi_edit"``. Matches
-            :class:`the caller-provided write operation`.
-        key:
-            NamedObject key when ``kind`` is ``"set_named"`` /
-            ``"multi_edit"``.
-        index:
-            ListObject index when ``kind`` is ``"set_list_item"``.
-
-        Returns
-        -------
-        dict[str, Any]
-            ``{"status": "ok"}`` when the write would succeed, or
-            ``{"status": "error", "error_code": "...", "message": "...",
-            "allowed_values": [...], "hint": "..."}`` when the backend
-            can predict a rejection. Backends MUST NOT actually mutate
-            state — this call is a preview only.
-        """
-        return {"status": "ok", "note": f"{self.label} has no dry-run implementation"}
-
     # ---- mesh introspection ------------------------------------------
 
     async def mesh_counts(self) -> dict[str, int | None]:
@@ -682,9 +576,8 @@ class Backend(ABC):
         ``unknown`` — never as zero.
 
         The default raises :class:`BackendUnavailableError` so backends that
-        have no live solver (managed backend geometry / mesh / post leaves)
-        decline the probe; the smart-defaults wrapper catches this and
-        falls back to an all-``None`` payload. Solve backends override
+        have no live solver decline the probe; callers catch this and
+        fall back to an all-``None`` payload. Solve backends override
         this to query Fluent (e.g. via the Scheme variables
         ``tinfo/n-cells`` etc.).
 
@@ -756,60 +649,6 @@ class Backend(ABC):
             Mapping containing the operation result.
         """
         raise BackendUnavailableError(f"{self.label} does not expose mesh check.")
-
-    # ---- component lifecycle -----------------------------------------
-
-    async def activate_component(self) -> dict[str, Any]:
-        """Start or resume the managed component.
-
-        Returns a status dict. Backends without a managed component
-        raise :class:`BackendUnavailableError`.
-
-        Returns
-        -------
-        dict[str, Any]
-            Mapping containing the operation result.
-        """
-        raise BackendUnavailableError(f"{self.label} does not support activate_component.")
-
-    async def deactivate_component(self) -> dict[str, Any]:
-        """Stop the managed component.
-
-        Returns a status dict. Backends without a managed component
-        raise :class:`BackendUnavailableError`.
-
-        Returns
-        -------
-        dict[str, Any]
-            Mapping containing the operation result.
-        """
-        raise BackendUnavailableError(f"{self.label} does not support deactivate_component.")
-
-    async def update_component(self) -> dict[str, Any]:
-        """Update the managed component.
-
-        Returns a status dict. Backends without a managed component
-        raise :class:`BackendUnavailableError`.
-
-        Returns
-        -------
-        dict[str, Any]
-            Mapping containing the operation result.
-        """
-        raise BackendUnavailableError(f"{self.label} does not support update_component.")
-
-    async def refresh_component(self) -> dict[str, Any]:
-        """Refresh the managed component.
-
-        Returns a status dict. Backends without a managed component
-        raise :class:`BackendUnavailableError`.
-
-        Returns
-        -------
-        dict[str, Any]
-            Mapping containing the operation result.
-        """
-        raise BackendUnavailableError(f"{self.label} does not support refresh_component.")
 
     # ---- visuals ------------------------------------------------------
 
