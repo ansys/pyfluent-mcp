@@ -470,52 +470,6 @@ class Backend(ABC):
         """
         raise BackendUnavailableError(f"{self.label} does not expose targeted context.")
 
-    async def mesh_adjacency_probe(
-        self,
-        cellzones: list[str],
-        *,
-        bc_filter: tuple[str, ...] | None = None,
-    ) -> dict[str, list[str]]:
-        """Return ``{cellzone -> [adjacent_face_zone_names]}``.
-
-        Implementations walk every BC family that exposes
-        ``adjacent_cell_zone`` (wall, velocity_inlet, pressure_outlet,
-        mass_flow_inlet, …) and invert the mapping. Coupled-wall
-        ``shadow_face_zone`` entries are added to BOTH sides so
-        cellzone↔cellzone neighbour queries (set-intersection on
-        shared face names) find CHT solid–fluid pairs.
-
-        ``bc_filter`` restricts the walk to the listed BC families
-        (e.g. ``("wall",)`` to answer "walls adjacent to X",
-        ``("velocity_inlet", "pressure_inlet")`` for inlets, ...).
-        ``None`` (default) walks every supported family. The shadow
-        traversal only contributes when ``"wall"`` is in scope (or
-        the filter is None) — interior families have no shadow
-        concept.
-
-        Limitation: interior face zones are not enumerated — they are
-        gated INACTIVE on ``boundary_conditions.interior[*]`` and the
-        ``mesh.adjacency`` Command's argument-binding side-channel is
-        broken on Fluent ≥ 27.1. Callers needing interior coverage
-        must supplement with ``run_code``.
-
-        Backends without a live solver session must raise
-        :class:`BackendUnavailableError`.
-
-        Parameters
-        ----------
-        cellzones : list[str]
-            Cell zone names used for the mesh adjacency query.
-        bc_filter : tuple[str, ...] | None
-            Boundary-condition filter used to limit the probe.
-
-        Returns
-        -------
-        dict[str, list[str]]
-            Mapping containing the operation result.
-        """
-        raise BackendUnavailableError(f"{self.label} does not expose mesh adjacency.")
-
     # ---- code execution ----------------------------------------------
 
     async def run_code(

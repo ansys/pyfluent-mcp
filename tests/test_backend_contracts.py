@@ -86,6 +86,10 @@ class ContractBackend(Backend):
         return self.mapping
 
 
+def test_backend_does_not_expose_host_mesh_adjacency():
+    assert not hasattr(Backend, "mesh_adjacency_probe")
+
+
 def test_backend_default_status_cache_and_name_lookup():
     """Verify that backend default status cache and name lookup.
 

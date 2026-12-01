@@ -54,12 +54,9 @@ is no plan builder, journal, or undo.
 | `describe_named_object_template(path)` | Inspect fields and constraints for a new named object. |
 | `describe_path(paths)` | Get combined metadata for one or more settings paths. |
 
-That is the complete surface. There is **no** `propose_step`,
-`finalize`, `summarize_session`, `inspect_api`, `describe_command`,
-`query_reports`, `validate_setup`,
-`diagnose_divergence`, or engineering-correlation helper
-(`compute_htc`, `lookup_emissivity`, …) on this server. Don't call
-them — they don't exist here.
+That is the complete surface. A tool that is not in this table
+(for example an engineering-correlation helper) does not exist on
+this server; don't call it.
 
 ## The composition pattern
 
