@@ -1,0 +1,95 @@
+
+
+
+
+
+
+The ``extension.py`` module
+===========================
+
+.. py:module:: ansys.fluent.mcp.extension
+
+
+Summary
+-------
+
+
+
+
+
+
+
+
+.. py:currentmodule:: extension
+.. tab-set::
+
+
+
+
+
+
+
+
+
+    .. tab-item:: Constants
+
+        .. list-table::
+          :header-rows: 0
+          :widths: auto
+
+
+          * - :py:obj:`~EXTENSION_API`
+            - 
+
+
+          * - :py:obj:`~EXTENSION_MEMBERS`
+            - 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Description
+-----------
+
+Supported API for applications that embed or extend this package.
+
+Applications may build their own MCP servers, backends and tools on top of
+this package. They should import only the names listed here and call or
+override only the members listed in :data:`EXTENSION_MEMBERS`. Everything
+else, including any other name that starts with an underscore, is internal
+and can change without notice.
+
+Removing or renaming a listed name is a breaking change and needs a
+deprecation period. ``tests/test_extension_api.py`` checks that every
+listed name exists.
+
+..
+    !! processed by numpydoc !!
+
+
+
+
+
+
+Module detail
+-------------
+
+.. py:data:: EXTENSION_API
+   :type:  dict[str, tuple[str, ...]]
+
+.. py:data:: EXTENSION_MEMBERS
+   :type:  dict[str, tuple[str, ...]]
+
+
+
