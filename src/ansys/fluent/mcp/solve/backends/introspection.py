@@ -22,6 +22,7 @@ and operate on **caller-provided paths**. There are no hardcoded collection list
 
 from __future__ import annotations
 
+import ast
 from contextlib import contextmanager
 import json
 import logging
@@ -89,7 +90,7 @@ _MAX_INSTANCE_STATE_BYTES = 8000
 # ---------------------------------------------------------------------------
 
 
-def normalise_attr_path(path: str) -> list[str]:
+def normalise_attr_path(path: str, *, strip_settings_prefix: bool = True) -> list[str]:
     """Split a Fluent path into its attribute components.
 
     Accepts both slash/dash format (``setup/boundary-conditions/velocity-inlet``)
@@ -104,6 +105,8 @@ def normalise_attr_path(path: str) -> list[str]:
     ----------
     path : str
         Fluent object path or file-system path to inspect.
+    strip_settings_prefix : bool
+        Drop a leading settings root when resolving a path against that root.
 
     Returns
     -------
@@ -120,7 +123,7 @@ def normalise_attr_path(path: str) -> list[str]:
             parts.append(f"{attr}[{key}]")
         else:
             parts.append(raw.replace("-", "_"))
-    if parts and parts[0] == "settings":
+    if strip_settings_prefix and parts and parts[0] == "settings":
         parts = parts[1:]
     return parts
 
@@ -145,10 +148,26 @@ def _split_outside_brackets(text: str, separators: str) -> list[str]:
     out: list[str] = []
     buf: list[str] = []
     depth = 0
+    quote = None
+    escaped = False
+    at_key_start = False
     for ch in text:
-        if ch == "[":
+        if quote is not None:
+            buf.append(ch)
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = None
+        elif at_key_start and ch in {"'", '"'}:
+            quote = ch
+            buf.append(ch)
+        elif ch == "[":
+            at_key_start = depth == 0
             depth += 1
             buf.append(ch)
+            continue
         elif ch == "]":
             depth = max(0, depth - 1)
             buf.append(ch)
@@ -157,6 +176,8 @@ def _split_outside_brackets(text: str, separators: str) -> list[str]:
             buf = []
         else:
             buf.append(ch)
+        if not ch.isspace():
+            at_key_start = False
     out.append("".join(buf))
     return out
 
@@ -343,6 +364,20 @@ def active_child_names(node: Any) -> Optional[list[str]]:
     return names
 
 
+def _object_name(key: str) -> str:
+    """Decode a quoted settings key and preserve the spelling of a bare name."""
+    literal = key.strip()
+    if not literal.startswith(("'", '"')):
+        return key
+    try:
+        decoded = ast.literal_eval(literal)
+    except (ValueError, SyntaxError) as exc:
+        raise KeyError(f"Invalid quoted settings object name: {key}") from exc
+    if not isinstance(decoded, str):
+        raise KeyError(f"Expected a quoted string settings object name: {key}")
+    return decoded
+
+
 def resolve_path(root: Any, path: str) -> Any:
     """Resolve a Fluent settings ``path`` against ``root`` (== solver.settings).
 
@@ -377,10 +412,7 @@ def resolve_path(root: Any, path: str) -> Any:
         if "[" in part and part.endswith("]"):
             attr, _, key = part[:-1].partition("[")
             node = child_of(node, attr)
-            if key.isdecimal():
-                node = node[int(key)]
-            else:
-                node = node[key.strip("\"'")]
+            node = node[int(key) if key.isdecimal() else _object_name(key)]
             continue
         try:
             node = child_of(node, part)
@@ -657,7 +689,8 @@ def collect_targeted_context(
         try:
             coll = resolve_path(root, type_path)
             first = coll[names[0]]
-            inst_prefix = type_path.replace("/", ".").replace("-", "_") + ".<instance>"
+            segments = normalise_attr_path(type_path, strip_settings_prefix=False)
+            inst_prefix = ".".join([*segments, "<instance>"])
             _collect_allowed_values(first, inst_prefix, allowed_values_map, depth=0)
         except Exception as exc:
             logger.debug("Failed to collect allowed values for '%s': %s", type_path, exc)
@@ -669,21 +702,20 @@ def collect_targeted_context(
     # ---- explicit per-instance state fetch ----------------------------
     for fetch in instance_state_fetch:
         # Accept either "type_path/inst" or "type_path[inst]".
-        if "[" in fetch and fetch.endswith("]"):
-            head, _, key = fetch[:-1].partition("[")
-            type_path, inst_name = head, key.strip("\"'")
-        else:
-            parts = fetch.rsplit("/", 1)
-            if len(parts) != 2:
-                continue
-            type_path, inst_name = parts
         try:
+            segments = normalise_attr_path(fetch)
+            if segments and "[" in segments[-1] and segments[-1].endswith("]"):
+                collection, _, key = segments[-1][:-1].partition("[")
+                type_path = ".".join([*segments[:-1], collection])
+                inst_name = _object_name(key)
+            else:
+                type_path, separator, inst_name = fetch.rpartition("/")
+                if not separator:
+                    continue
             coll = resolve_path(root, type_path)
             inst = coll[inst_name]
         except Exception as exc:
-            logger.debug(
-                "Failed to fetch instance '%s' for type '%s': %s", inst_name, type_path, exc
-            )
+            logger.debug("Failed to fetch instance '%s': %s", fetch, exc)
             continue
         # Always check active status BEFORE get_state to avoid
         # "object is inactive" exceptions from PyFluent.
