@@ -3178,12 +3178,13 @@ class PyFluentBackend(Backend):
             try:
                 solv = resolve_path(root, "setup.general.solver")
                 state = solv.get_state() if hasattr(solv, "get_state") else {}
-                if isinstance(state, dict) and "time" in state:
-                    out["solver_mode"] = (
-                        "transient"
-                        if str(state["time"]).lower().startswith("unsteady")
-                        else "steady"
-                    )
+                time_mode = state.get("time") if isinstance(state, dict) else None
+                if isinstance(time_mode, str):
+                    time_mode = time_mode.strip().lower()
+                    if time_mode in {"steady", "transient"}:
+                        out["solver_mode"] = time_mode
+                    elif time_mode == "explicit" or time_mode.startswith("unsteady"):
+                        out["solver_mode"] = "transient"
             except Exception as exc:
                 logger.debug("solver_status: solver_mode probe failed: %s", exc, exc_info=True)
             # UTL probe: setup.physics.is_active() is the canonical

@@ -1265,6 +1265,27 @@ def test_pyfluent_fields_and_status_helpers():
     assert broken_status == {"initialized": None, "utl_enabled": False}
 
 
+@pytest.mark.parametrize(
+    ("time", "expected"),
+    [
+        ("transient", "transient"),
+        ("steady", "steady"),
+        ("unsteady-1st-order", "transient"),
+        ("unsteady-2nd-order-bounded", "transient"),
+        ("explicit", "transient"),
+        ("unsupported", None),
+        (None, None),
+    ],
+)
+def test_solver_status_uses_native_time_mode(time, expected):
+    """Report the current solver mode and recognize legacy time formulations."""
+    backend = pyfluent.PyFluentBackend()
+    setup = SimpleNamespace(general=SimpleNamespace(solver=FakeSettingsNode(state={"time": time})))
+    backend._solver = SimpleNamespace(settings=SimpleNamespace(setup=setup))
+
+    assert asyncio.run(backend.solver_status()).get("solver_mode") == expected
+
+
 @pytest.mark.parametrize("valid", [True, False, None, "false", 1])
 def test_solver_status_uses_live_solution_data_availability(valid):
     """Missing/non-boolean observations stay unknown rather than becoming false."""
