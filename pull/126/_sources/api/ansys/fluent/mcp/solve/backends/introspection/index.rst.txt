@@ -113,7 +113,7 @@ and operate on **caller-provided paths**. There are no hardcoded collection list
 Module detail
 -------------
 
-.. py:function:: normalise_attr_path(path: str) -> list[str]
+.. py:function:: normalise_attr_path(path: str, *, strip_settings_prefix: bool = True) -> list[str]
 
    
    Split a Fluent path into its attribute components.
@@ -130,6 +130,9 @@ Module detail
 
        **path** : :class:`python:str`
            Fluent object path or file-system path to inspect.
+
+       **strip_settings_prefix** : :ref:`bool <python:bltin-boolean-values>`
+           Drop a leading settings root when resolving a path against that root.
 
 
 
