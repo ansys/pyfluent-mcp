@@ -47,6 +47,34 @@ def test_every_tool_has_behavior_hints(tools):
     assert [t.name for t in tools if t.annotations is None] == []
 
 
+def test_solve_tool_surface_excludes_removed_catalog_tool(tools):
+    assert {tool.name for tool in tools} == {
+        "compare_files",
+        "connect",
+        "describe_named_object_template",
+        "describe_path",
+        "disconnect",
+        "find_named_object",
+        "get_active_status",
+        "get_allowed_values",
+        "get_help",
+        "get_state",
+        "get_targeted_context",
+        "list_fields",
+        "list_named_objects",
+        "mesh_quality",
+        "probe_path",
+        "run_code",
+        "screenshot",
+        "select_named_objects",
+        "session_status",
+        "simulation_report",
+        "solver_status",
+        "summarize_setup",
+        "validate_code",
+    }
+
+
 def test_names_descriptions_and_schemas_suit_strict_clients(tools):
     problems = []
     for tool in tools:
