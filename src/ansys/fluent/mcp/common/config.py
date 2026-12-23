@@ -44,8 +44,6 @@ LEGACY_ENV_PREFIX = "FLUIDS_MCP_"
 _SETTINGS: tuple[str, ...] = (
     "HTTP_TIMEOUT",
     "VERIFY_TLS",
-    "API_OBJECTS_PATH",
-    "CACHE_DIR",
     "CA_BUNDLE",
     "LOG_LEVEL",
     "SESSION_LOGS",
@@ -53,9 +51,7 @@ _SETTINGS: tuple[str, ...] = (
     "SESSION_LOG_DIR",
     "SESSION_LOG_LEVEL",
     "HOST_CONTRACT",
-    "SETTINGS_JSON",
     "BATCH_FAMILY_LIMIT",
-    "STRICT_VALIDATION",
     "MAX_STATE_BYTES",
     "BACKEND_TRACE",
 )
@@ -162,7 +158,6 @@ class FluentMCPConfig:
 
     http_timeout: float = 300.0
     verify_tls: bool = True
-    api_objects_path: Optional[str] = None
     log_level: str = "INFO"
     warnings: tuple[str, ...] = field(default_factory=tuple)
 
@@ -278,7 +273,6 @@ def load_config(env: Optional[dict[str, str]] = None) -> FluentMCPConfig:
     return FluentMCPConfig(
         http_timeout=http_timeout,
         verify_tls=verify_tls,
-        api_objects_path=env_value("API_OBJECTS_PATH", src),
         log_level=log_level,
         warnings=tuple(warnings),
     )

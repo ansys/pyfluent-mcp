@@ -177,9 +177,7 @@ variables include:
    * - ``FLUENT_MCP_CA_BUNDLE``
      - Path to a PEM CA bundle for corporate or self-signed TLS environments
    * - ``FLUENT_MCP_VERIFY_TLS``
-     - Enable or disable TLS verification (default enabled)
-   * - ``FLUENT_MCP_SETTINGS_JSON``
-     - External file for overriding the bundled settings schema
+     - Turn TLS verification on or off (default on)
 
 For the full list, see :doc:`../user_guide/configuration`.
 
