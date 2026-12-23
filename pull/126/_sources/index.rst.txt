@@ -97,7 +97,6 @@ assistants and Ansys Fluent through PyFluent_.
 
    .. grid-item-card:: :fa:`question` Find help or report issues
       :link: https://github.com/ansys/pyfluent-mcp/issues
-      :link-type: url
 
       Have questions or found a bug? Open an issue
       on the GitHub repository or consult the PyFluent documentation.
@@ -108,4 +107,4 @@ assistants and Ansys Fluent through PyFluent_.
 
       Contribute to PyFluent-MCP by answering questions,
       reporting bugs, writing code, or improving documentation.
-      All contributions are welcomed!
+      All contributions are welcome.
