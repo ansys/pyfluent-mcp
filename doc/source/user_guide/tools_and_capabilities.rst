@@ -141,7 +141,8 @@ Load a case and inspect setup
 
 #. ``connect`` launches or attaches to Fluent.
 #. ``run_code`` loads a case file.
-#. ``summarize_setup`` gets a compact digest of models, BCs, and materials.
+#. ``summarize_setup`` gets a compact digest of models, boundary conditions,
+   and materials.
 #. ``mesh_quality(include_check=true)`` checks mesh counts, quality metrics, and topology diagnostics.
 
 Generate and apply a settings change
