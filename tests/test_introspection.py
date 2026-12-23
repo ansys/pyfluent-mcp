@@ -14,6 +14,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import pytest
+
 from ansys.fluent.mcp.solve.backends import introspection
 
 
@@ -503,3 +505,86 @@ def test_phase_property_probe_uses_standard_and_utl_boundary_roots():
     assert introspection._probe_phase_properties(utl_root, state_values, phase_names) == {
         "phase-1": ["backflow"]
     }
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "barbs2:BARB_1[1].1",
+        "part]with.dot",
+        "part[with.dot",
+        "part's[1].1",
+        'part"[1].1',
+        "both'\"quotes\\name.1",
+        "part/with.dot",
+        "trailing'",
+        "0",
+        "",
+        "solid-α.1",
+    ],
+)
+def test_quoted_region_names_are_literal_for_live_readback(name):
+    """Keep punctuation and escapes inside a discovered region name intact."""
+    root = FakeNode()
+    regions = root.add("regions", FakeNode(names=[name]))
+    region = regions.add(name, FakeNode())
+    material = region.add("material", FakeNode(state="copper"))
+    path = f"regions[{name!r}].material"
+    assert introspection.normalise_attr_path(path) == [f"regions[{name!r}]", "material"]
+    assert introspection.resolve_path(root, path) is material
+
+
+def test_literal_string_index_is_distinct_from_integer_index():
+    """Quoted numeric names stay strings while ListObject indices stay integers."""
+    root = FakeNode()
+    root.regions = {"0": "named", 0: "indexed"}
+    assert introspection.resolve_path(root, "regions['0']") == "named"
+    assert introspection.resolve_path(root, "regions[0]") == "indexed"
+
+
+def test_bare_apostrophe_does_not_open_a_quoted_key():
+    root = FakeNode()
+    regions = root.add("regions", FakeNode(names=["O'Brien"]))
+    region = regions.add("O'Brien", FakeNode())
+    material = region.add("material", FakeNode(state="copper"))
+    assert introspection.resolve_path(root, "regions[O'Brien].material") is material
+
+
+@pytest.mark.parametrize("key", ["'unterminated", "'ok' extra", "'a', 'b'"])
+def test_invalid_quoted_key_does_not_abort_batch(key):
+    root = FakeNode()
+    root.add("regions", FakeNode(names=[]))
+    root.add("leaf", FakeNode(state="copper"))
+    malformed = f"regions[{key}]"
+    result = introspection.collect_targeted_context(
+        root, paths_to_check=[malformed, "leaf"], named_object_types=[malformed]
+    )
+    assert result["active_status"] == {malformed: False, "leaf": True}
+    assert result["state_values"] == {"leaf": "copper"}
+    assert result["named_objects"] == {malformed: []}
+
+
+def test_nested_instance_readback_preserves_object_names_and_result_paths():
+    root = FakeNode()
+    region_name = "wall-set/A].1"
+    regions = root.add("regions", FakeNode(names=[region_name]))
+    region = regions.add(region_name, FakeNode())
+    name = """both'"quotes\\end'"""
+    parts = region.add("part_types", FakeNode(names=[name, "0"]))
+    part = parts.add(name, FakeNode(state="brass"))
+    part.add("material", FakeNode(allowed=["brass"]))
+    parts.add("0", FakeNode(state="copper"))
+    collection = f"settings/regions[{region_name!r}]/part-types"
+    quoted = f"{collection}[  {name!r}  ]"
+    numeric = f"{collection}[0]"
+    slash = f"{collection}/0"
+
+    result = introspection.collect_targeted_context(
+        root,
+        paths_to_check=[],
+        named_object_types=[collection],
+        instance_state_fetch=[quoted, numeric, slash],
+    )
+    assert result["state_values"] == {quoted: "brass", numeric: "copper", slash: "copper"}
+    prefix = f"settings.regions[{region_name!r}].part_types.<instance>.material"
+    assert result["allowed_values"][prefix] == ["brass"]
